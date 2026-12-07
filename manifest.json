@@ -1,0 +1,45 @@
+{
+  "manifest_version": 3,
+  "name": "PureURL · 链接净化",
+  "version": "1.0",
+  "description": "按网站精确匹配去除 URL 追踪参数（Google、YouTube、B站、X 等），支持当前页点选删参、域名白名单与自定义规则。",
+  "permissions": [
+    "declarativeNetRequest",
+    "storage",
+    "tabs",
+    "contextMenus",
+    "scripting"
+  ],
+  "host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "commands": {
+    "toggle-pure-url": {
+      "description": "切换 PureURL 链接净化总开关"
+    }
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
+  },
+  "action": {
+    "default_popup": "popup.html",
+    "default_title": "PureURL · 链接净化",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  }
+}

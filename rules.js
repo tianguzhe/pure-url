@@ -1,0 +1,808 @@
+((root) => {
+  const PRESET_GROUPS = [
+    {
+      id: 'global_utm',
+      name: '通用广告追踪',
+      badge: '全站',
+      description: '行业通用广告与营销归因参数（utm_*、fbclid、gclid 等），零业务误伤。',
+      keepNote: '仅移除纯统计归因参数',
+      isGlobal: true,
+      entries: [
+        {
+          domains: [],
+          pathFilter: '',
+          params: [
+            'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+            'utm_id', 'utm_name', 'utm_reader', 'utm_viz_id', 'utm_pubreferrer', 'utm_swu',
+            'fbclid', 'gclid', 'gbraid', 'wbraid', 'dclid', 'gclsrc',
+            'msclkid', 'yclid', 'twclid', 'ttclid', 'li_fat_id', 'epik',
+            'mc_cid', 'mc_eid', 'igshid', 'igsh',
+            '_hsenc', '_hsmi', 'mkt_tok', 'vero_id', 'oly_enc_id', 'oly_anon_id',
+            '__s', 'wickedid',
+            'pk_campaign', 'pk_kwd', 'pk_source', 'pk_medium', 'pk_content',
+            'mtm_campaign', 'mtm_keyword', 'mtm_source', 'mtm_medium', 'mtm_content'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'google_search',
+      name: 'Google 搜索',
+      badge: 'Google',
+      description: '清理 Google 搜索栏与页内跳转附带的遥测参数。',
+      keepNote: '保留 q、udm、tbm、start、tbs、hl、lr 等搜索与筛选参数',
+      entries: [
+        {
+          domains: [
+            'google.com', 'google.com.hk', 'google.co.jp', 'google.com.tw',
+            'google.co.uk', 'google.de', 'google.fr', 'google.ca',
+            'google.com.au', 'google.com.sg', 'google.co.kr'
+          ],
+          pathFilter: '/search?',
+          params: [
+            'oq', 'gs_lcrp', 'gs_l', 'gs_lp', 'gs_ssp', 'sourceid', 'source',
+            'ie', 'oe', 'rlz', 'ei', 'ved', 'uact',
+            'sca_esv', 'sxsrf', 'sclient', 'bih', 'biw', 'dpr',
+            'aqs', 'iflsig', 'sei', 'opi', 'pq', 'psi'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'youtube',
+      name: 'YouTube',
+      badge: '视频',
+      description: '移除 YouTube 分享与推荐追踪参数。',
+      keepNote: '保留 v、list、index、t（时间戳）、search_query',
+      entries: [
+        {
+          domains: ['youtube.com', 'youtu.be', 'music.youtube.com'],
+          pathFilter: '',
+          params: ['si', 'pp', 'feature', 'kw', 'ab_channel']
+        }
+      ]
+    },
+    {
+      id: 'bilibili',
+      name: 'Bilibili (B站)',
+      badge: '视频',
+      description: '移除 B 站分享来源、设备指纹与埋点参数。',
+      keepNote: '保留 p（分P）、t（进度）、bvid、keyword、page、order',
+      entries: [
+        {
+          domains: ['bilibili.com'],
+          pathFilter: '',
+          params: [
+            'spm_id_from', 'vd_source', 'from_spmid', 'buvid', 'is_story_h5',
+            'plat_id', 'share_from', 'share_medium', 'share_plat',
+            'share_session_id', 'share_source', 'share_tag', 'share_times',
+            'bbid', 'unique_k', 'vt', 'seid', 'launch_id', 'csource', 'c_source'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'twitter_x',
+      name: 'X / Twitter',
+      badge: '社交',
+      description: '仅在推文详情页 (/status/) 移除分享追踪参数。',
+      keepNote: '不触碰搜索页与其他路由，防止误伤',
+      entries: [
+        {
+          domains: ['x.com', 'twitter.com'],
+          pathFilter: '/status/',
+          params: ['s', 't', 'ref_src', 'ref_url', 'src', 'cn', 'ref_camp']
+        }
+      ]
+    },
+    {
+      id: 'amazon',
+      name: 'Amazon',
+      badge: '电商',
+      description: '清理亚马逊商品页推荐位与广告归因参数。',
+      keepNote: '保留 th、psc 等规格与变体参数',
+      entries: [
+        {
+          domains: [
+            'amazon.com', 'amazon.co.jp', 'amazon.co.uk',
+            'amazon.de', 'amazon.ca', 'amazon.fr', 'amazon.cn'
+          ],
+          pathFilter: '',
+          params: [
+            'pd_rd_r', 'pd_rd_w', 'pd_rd_wg',
+            'pf_rd_i', 'pf_rd_m', 'pf_rd_p', 'pf_rd_r', 'pf_rd_s', 'pf_rd_t',
+            'qid', 'sr', 'crid', 'sprefix', 'dib', 'dib_tag',
+            'linkCode', 'linkId', 'ref_', 'content-id',
+            'hvadid', 'hvdev', 'hvlocphy', 'hvnetw', 'hvpos', 'hvqmt', 'hvrand', 'hvtargid', 'hydadcr'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'taobao_tmall',
+      name: '淘宝 / 天猫',
+      badge: '电商',
+      description: '清理阿里系 spm/scm 等埋点与推广参数。',
+      keepNote: '保留 id、skuId、q、page 等核心商品与规格参数',
+      entries: [
+        {
+          domains: ['taobao.com', 'tmall.com'],
+          pathFilter: '',
+          params: [
+            'spm', 'scm', 'pvid', 'utparam', 'abbucket', 'ns', 'rn',
+            'xxc', 'priceTId', 'ali_trackid', 'bxsign', 'tkFlag', 'union_lens', 'mi_id'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'jd',
+      name: '京东',
+      badge: '电商',
+      description: '清理京东分享、广告归因与实验分组参数。',
+      keepNote: '保留 keyword、page、sku 等正常参数',
+      entries: [
+        {
+          domains: ['jd.com', 'jd.hk'],
+          pathFilter: '',
+          params: [
+            'cu', 'utm_user', 'abt', 'gx', 'gxd', 'ad_od',
+            'ev', 'jxsid', 'share_source', 'wxa_abtest'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'zhihu',
+      name: '知乎',
+      badge: '社区',
+      description: '清理知乎分享码与搜索来源追踪参数。',
+      keepNote: '保留 q、type、sort 等正常参数',
+      entries: [
+        {
+          domains: ['zhihu.com'],
+          pathFilter: '',
+          params: [
+            'utm_psn', 'utm_oi', 'utm_division', 'share_code', 's_r',
+            'hybrid_search_source', 'hybrid_search_extra', 'search_source', 'pa_source'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'xiaohongshu',
+      name: '小红书',
+      badge: '社区',
+      description: '清理分享者标识与分享渠道参数。',
+      keepNote: '明确保留 xsec_token 与 xsec_source，确保笔记正常打开',
+      entries: [
+        {
+          domains: ['xiaohongshu.com'],
+          pathFilter: '',
+          params: [
+            'xhsshare', 'appuid', 'apptime', 'share_id',
+            'share_channel', 'author_share', 'shareRedId'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'bing_search',
+      name: 'Bing 搜索',
+      badge: '搜索',
+      description: '清理 Bing (/search?) 搜索页会话与建议框追踪参数。',
+      keepNote: '保留 q、first、filters、mkt 等搜索与筛选参数',
+      entries: [
+        {
+          domains: ['bing.com'],
+          pathFilter: '/search?',
+          params: [
+            'form', 'FORM', 'sp', 'lq', 'pq', 'sc', 'sk',
+            'cvid', 'ghsh', 'ghacc', 'ghpl', 'qs', 'pc'
+          ]
+        }
+      ]
+    },
+    {
+      id: 'baidu_search',
+      name: '百度搜索',
+      badge: '搜索',
+      description: '清理百度 (/s?) 搜索页建议框与会话追踪参数。',
+      keepNote: '保留 wd、pn、rn 等搜索与翻页参数',
+      entries: [
+        {
+          domains: ['baidu.com'],
+          pathFilter: '/s?',
+          params: [
+            'rsv_spt', 'rsv_iqid', 'issp', 'f', 'rsv_bp', 'rsv_idx',
+            'ie', 'tn', 'rsv_enter', 'rsv_dl', 'rsv_sug3', 'rsv_sug1',
+            'rsv_sug7', 'rsv_sug2', 'rsv_btype', 'inputT', 'rsv_sug4',
+            'oq', 'rsv_pq', 'rsv_t', 'rqlang', 'rsv_sug', 'bs', 'rsv_n', 'usm'
+          ]
+        }
+      ]
+    }
+  ];
+
+  const VALID_PRESET_IDS = new Set(PRESET_GROUPS.map((g) => g.id));
+  const VALID_SITE_PRESET_IDS = new Set(PRESET_GROUPS.filter((g) => !g.isGlobal).map((g) => g.id));
+
+  const DEFAULT_CONFIG = {
+    enabled: true,
+    disabledPresets: [],
+    whitelistDomains: [],
+    customRules: []
+  };
+
+  // ===== Normalization Helpers =====
+
+  function normalizeDomain(raw) {
+    if (typeof raw !== 'string') return '';
+    let s = raw.trim().toLowerCase();
+    if (!s) return '';
+    s = s.replace(/^https?:\/\//, '');
+    s = s.split('/')[0].split('?')[0].split('#')[0];
+    s = s.replace(/:\d+$/, '');
+    s = s.replace(/^\*+\./, '').replace(/^\.+|\.+$/g, '');
+    // Chrome DNR requestDomains 要求合法的 ASCII 域名
+    if (!s || !/^[a-z0-9.-]+$/.test(s)) return '';
+    return s;
+  }
+
+  function normalizeDomainList(list) {
+    const arr = Array.isArray(list)
+      ? list
+      : typeof list === 'string'
+        ? list.split(/[\s,，;；]+/)
+        : [];
+    const seen = new Set();
+    const out = [];
+    for (const item of arr) {
+      const d = normalizeDomain(item);
+      if (d && !seen.has(d)) {
+        seen.add(d);
+        out.push(d);
+      }
+    }
+    return out;
+  }
+
+  function normalizeParamList(list) {
+    const arr = Array.isArray(list)
+      ? list
+      : typeof list === 'string'
+        ? list.split(/[\s,，;；&]+/)
+        : [];
+    const seen = new Set();
+    const out = [];
+    for (const item of arr) {
+      if (typeof item !== 'string') continue;
+      const p = item.trim().replace(/^[?&]+/, '').split('=')[0].trim();
+      if (p && !seen.has(p)) {
+        seen.add(p);
+        out.push(p);
+      }
+    }
+    return out;
+  }
+
+  function normalizePathFilter(raw) {
+    if (typeof raw !== 'string') return '';
+    const trimmed = raw.trim();
+    if (!trimmed) return '';
+    // Chrome DNR urlFilter 仅允许 ASCII，非 ASCII 自动进行 URI 编码
+    try {
+      return /^[\x20-\x7e]+$/.test(trimmed) ? trimmed : encodeURI(trimmed);
+    } catch (_) {
+      return '';
+    }
+  }
+
+  function ruleScopeKey(domains, pathFilter = '') {
+    const sorted = [...new Set(normalizeDomainList(domains))].sort();
+    return `${sorted.join(',')}||${normalizePathFilter(pathFilter)}`;
+  }
+
+  function normalizeCustomRule(raw, idx = 0) {
+    if (!raw || typeof raw !== 'object') return null;
+    const params = normalizeParamList(raw.params);
+    if (params.length === 0) return null;
+
+    const domains = normalizeDomainList(raw.domains);
+    const pathFilter = normalizePathFilter(raw.pathFilter);
+    const overridePresetIds = Array.isArray(raw.overridePresetIds)
+      ? [...new Set(raw.overridePresetIds.filter((id) => VALID_SITE_PRESET_IDS.has(id)))]
+      : [];
+    const presetImported = Boolean(raw.presetImported || overridePresetIds.length > 0);
+    const id = typeof raw.id === 'string' && raw.id.trim()
+      ? raw.id.trim()
+      : `custom-${Date.now()}-${idx}`;
+    const name = typeof raw.name === 'string' && raw.name.trim()
+      ? raw.name.trim()
+      : (domains.length > 0 ? domains.join(', ') : '自定义全局规则');
+
+    return {
+      id,
+      name,
+      enabled: raw.enabled !== false,
+      domains,
+      pathFilter,
+      params,
+      overridePresetIds,
+      presetImported
+    };
+  }
+
+  function normalizeConfig(raw) {
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const disabledPresets = Array.isArray(src.disabledPresets)
+      ? [...new Set(src.disabledPresets.filter((id) => VALID_PRESET_IDS.has(id)))]
+      : [];
+    const whitelistDomains = normalizeDomainList(src.whitelistDomains);
+    const customRules = Array.isArray(src.customRules)
+      ? src.customRules.map((r, i) => normalizeCustomRule(r, i)).filter(Boolean)
+      : [];
+
+    return {
+      enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled,
+      disabledPresets,
+      whitelistDomains,
+      customRules
+    };
+  }
+
+  // ===== Domain & Path Matching =====
+
+  function domainMatches(hostname, pattern) {
+    if (!hostname || !pattern) return false;
+    const h = hostname.toLowerCase();
+    const p = pattern.toLowerCase();
+    return h === p || h.endsWith(`.${p}`);
+  }
+
+  function isHostWhitelisted(hostname, whitelistDomains) {
+    return Boolean(
+      hostname &&
+      Array.isArray(whitelistDomains) &&
+      whitelistDomains.some((w) => domainMatches(hostname, w))
+    );
+  }
+
+  function pathMatches(urlObj, pathFilter) {
+    if (!pathFilter) return true;
+    if (!urlObj) return false;
+    return `${urlObj.pathname}${urlObj.search}`.includes(pathFilter);
+  }
+
+  function ruleMatchesUrl(rule, hostname, urlObj, { requireDomains = false } = {}) {
+    if (!rule) return false;
+    const domains = rule.domains || [];
+    if (requireDomains && domains.length === 0) return false;
+    const domainOk = domains.length === 0 || domains.some((d) => domainMatches(hostname, d));
+    return domainOk && pathMatches(urlObj, rule.pathFilter);
+  }
+
+  function intersectDomainLists(domainsA, domainsB) {
+    if (domainsA.length === 0) return [...domainsB];
+    if (domainsB.length === 0) return [...domainsA];
+    const result = new Set();
+    for (const a of domainsA) {
+      if (domainsB.some((b) => domainMatches(a, b))) result.add(a);
+    }
+    for (const b of domainsB) {
+      if (domainsA.some((a) => domainMatches(b, a))) result.add(b);
+    }
+    return [...result].sort();
+  }
+
+  function domainSetCoveredBy(domainsA, domainsB) {
+    if (domainsB.length === 0) return true;
+    if (domainsA.length === 0) return false;
+    return domainsA.every((a) => domainsB.some((b) => domainMatches(a, b)));
+  }
+
+  function pathCoveredBy(pathA, pathB) {
+    if (!pathB) return true;
+    if (!pathA) return false;
+    return pathA.includes(pathB);
+  }
+
+  function resolveDomainCondition(ruleDomains, whitelistDomains) {
+    const wl = normalizeDomainList(whitelistDomains);
+    const domains = normalizeDomainList(ruleDomains);
+
+    if (domains.length === 0) {
+      return {
+        skip: false,
+        requestDomains: null,
+        excludedRequestDomains: wl.length > 0 ? wl : null
+      };
+    }
+
+    const activeDomains = domains.filter((d) => !wl.some((w) => domainMatches(d, w)));
+    if (activeDomains.length === 0) {
+      return { skip: true, requestDomains: null, excludedRequestDomains: null };
+    }
+
+    const subExclusions = wl.filter((w) =>
+      activeDomains.some((d) => w !== d && domainMatches(w, d))
+    );
+
+    return {
+      skip: false,
+      requestDomains: activeDomains,
+      excludedRequestDomains: subExclusions.length > 0 ? subExclusions : null
+    };
+  }
+
+  function findMatchingSitePresets(domainsInput, pathFilterInput = '') {
+    const domains = normalizeDomainList(domainsInput);
+    if (domains.length === 0) return [];
+    const pathFilter = normalizePathFilter(pathFilterInput);
+
+    const matched = [];
+    for (const group of PRESET_GROUPS) {
+      if (group.isGlobal) continue;
+      const matchedParams = new Set();
+      const matchedPaths = new Set();
+      let hit = false;
+
+      for (const entry of group.entries) {
+        if (intersectDomainLists(domains, entry.domains).length === 0) continue;
+        if (pathFilter && entry.pathFilter) {
+          if (!pathFilter.includes(entry.pathFilter) && !entry.pathFilter.includes(pathFilter)) {
+            continue;
+          }
+        }
+        hit = true;
+        if (entry.pathFilter) matchedPaths.add(entry.pathFilter);
+        for (const p of entry.params) matchedParams.add(p);
+      }
+
+      if (hit) {
+        matched.push({
+          id: group.id,
+          name: group.name,
+          params: [...matchedParams],
+          pathFilters: [...matchedPaths]
+        });
+      }
+    }
+    return matched;
+  }
+
+  // ===== DNR Compilation Pipeline =====
+
+  function collectEffectiveEntries(config) {
+    const disabledSet = new Set(config.disabledPresets);
+    const rawEntries = [];
+
+    for (const group of PRESET_GROUPS) {
+      if (disabledSet.has(group.id)) continue;
+      for (const entry of group.entries) {
+        const params = normalizeParamList(entry.params);
+        if (params.length === 0) continue;
+        rawEntries.push({
+          kind: 'preset',
+          presetId: group.id,
+          overridePresetIds: [],
+          domains: normalizeDomainList(entry.domains).sort(),
+          pathFilter: normalizePathFilter(entry.pathFilter),
+          params
+        });
+      }
+    }
+
+    for (const rule of config.customRules) {
+      if (!rule.enabled) continue;
+      const params = normalizeParamList(rule.params);
+      if (params.length === 0) continue;
+      rawEntries.push({
+        kind: 'custom',
+        presetId: null,
+        overridePresetIds: Array.isArray(rule.overridePresetIds) ? rule.overridePresetIds : [],
+        domains: normalizeDomainList(rule.domains).sort(),
+        pathFilter: normalizePathFilter(rule.pathFilter),
+        params
+      });
+    }
+
+    // 被自定义规则完整覆盖并声明覆写的预设项直接移除
+    return rawEntries.filter((entry) => {
+      if (entry.kind !== 'preset') return true;
+      return !rawEntries.some(
+        (other) =>
+          other.kind === 'custom' &&
+          other.overridePresetIds.includes(entry.presetId) &&
+          domainSetCoveredBy(entry.domains, other.domains) &&
+          pathCoveredBy(entry.pathFilter, other.pathFilter)
+      );
+    });
+  }
+
+  function isBucketOverriddenBy(bucket, overridePresetIds) {
+    return (
+      bucket.presetIds.size > 0 &&
+      [...bucket.presetIds].every((id) => overridePresetIds.has(id))
+    );
+  }
+
+  function createBucketMap(entries) {
+    const bucketMap = new Map();
+    const getOrCreate = (domains, pathFilter) => {
+      const sortedDomains = [...new Set(domains)].sort();
+      const key = `${sortedDomains.join(',')}||${pathFilter}`;
+      let bucket = bucketMap.get(key);
+      if (!bucket) {
+        bucket = {
+          key,
+          domains: sortedDomains,
+          pathFilter,
+          params: new Set(),
+          presetIds: new Set(),
+          overridePresetIds: new Set()
+        };
+        bucketMap.set(key, bucket);
+      }
+      return bucket;
+    };
+
+    // 先写入自定义规则，使同桶内的 overridePresetIds 先就位
+    for (const entry of entries) {
+      if (entry.kind !== 'custom') continue;
+      const bucket = getOrCreate(entry.domains, entry.pathFilter);
+      for (const p of entry.params) bucket.params.add(p);
+      for (const oid of entry.overridePresetIds) bucket.overridePresetIds.add(oid);
+    }
+
+    for (const entry of entries) {
+      if (entry.kind !== 'preset') continue;
+      const bucket = getOrCreate(entry.domains, entry.pathFilter);
+      if (bucket.overridePresetIds.has(entry.presetId)) continue;
+      for (const p of entry.params) bucket.params.add(p);
+      bucket.presetIds.add(entry.presetId);
+    }
+
+    return { bucketMap, getOrCreate };
+  }
+
+  function synthesizeIntersectionBuckets(bucketMap, getOrCreate) {
+    const initial = [...bucketMap.values()];
+    for (let i = 0; i < initial.length; i++) {
+      for (let j = i + 1; j < initial.length; j++) {
+        const a = initial[i];
+        const b = initial[j];
+        const interDomains = intersectDomainLists(a.domains, b.domains);
+        if (a.domains.length > 0 && b.domains.length > 0 && interDomains.length === 0) {
+          continue;
+        }
+
+        let interPath = '';
+        if (a.pathFilter && b.pathFilter) {
+          if (a.pathFilter.includes(b.pathFilter)) interPath = a.pathFilter;
+          else if (b.pathFilter.includes(a.pathFilter)) interPath = b.pathFilter;
+          else continue;
+        } else {
+          interPath = a.pathFilter || b.pathFilter;
+        }
+
+        const interKey = `${interDomains.join(',')}||${interPath}`;
+        if (interKey === a.key || interKey === b.key) continue;
+
+        const inter = getOrCreate(interDomains, interPath);
+        const mergedOverrides = new Set([
+          ...inter.overridePresetIds,
+          ...a.overridePresetIds,
+          ...b.overridePresetIds
+        ]);
+        for (const oid of mergedOverrides) inter.overridePresetIds.add(oid);
+
+        if (!isBucketOverriddenBy(a, mergedOverrides)) {
+          for (const p of a.params) inter.params.add(p);
+        }
+        if (!isBucketOverriddenBy(b, mergedOverrides)) {
+          for (const p of b.params) inter.params.add(p);
+        }
+      }
+    }
+  }
+
+  function propagateSupersetParamsAndComputePriorities(buckets) {
+    const supersets = buckets.map(() => []);
+
+    for (let i = 0; i < buckets.length; i++) {
+      for (let j = 0; j < buckets.length; j++) {
+        if (i === j) continue;
+        const target = buckets[i];
+        const source = buckets[j];
+        if (
+          domainSetCoveredBy(target.domains, source.domains) &&
+          pathCoveredBy(target.pathFilter, source.pathFilter)
+        ) {
+          if (!isBucketOverriddenBy(source, target.overridePresetIds)) {
+            for (const p of source.params) target.params.add(p);
+          }
+          const reverseCovered =
+            domainSetCoveredBy(source.domains, target.domains) &&
+            pathCoveredBy(source.pathFilter, target.pathFilter);
+          if (!reverseCovered) {
+            supersets[i].push(j);
+          }
+        }
+      }
+    }
+
+    const depthMemo = new Array(buckets.length).fill(0);
+    const visiting = new Set();
+    const getDepth = (idx) => {
+      if (depthMemo[idx] > 0) return depthMemo[idx];
+      if (visiting.has(idx)) return 1;
+      visiting.add(idx);
+      let maxParent = 0;
+      for (const parentIdx of supersets[idx]) {
+        const d = getDepth(parentIdx);
+        if (d > maxParent) maxParent = d;
+      }
+      visiting.delete(idx);
+      depthMemo[idx] = maxParent + 1;
+      return depthMemo[idx];
+    };
+
+    return buckets.map((_, idx) => getDepth(idx));
+  }
+
+  function buildDnrRules(rawConfig) {
+    const config = normalizeConfig(rawConfig);
+    if (!config.enabled) return [];
+
+    const effectiveEntries = collectEffectiveEntries(config);
+    const { bucketMap, getOrCreate } = createBucketMap(effectiveEntries);
+    synthesizeIntersectionBuckets(bucketMap, getOrCreate);
+
+    const allBuckets = [...bucketMap.values()];
+    const priorities = propagateSupersetParamsAndComputePriorities(allBuckets);
+
+    const dnrRules = [];
+    let nextId = 1;
+
+    for (let i = 0; i < allBuckets.length; i++) {
+      const bucket = allBuckets[i];
+      const removeParams = [...bucket.params];
+      if (removeParams.length === 0) continue;
+
+      const resolved = resolveDomainCondition(bucket.domains, config.whitelistDomains);
+      if (resolved.skip) continue;
+
+      const condition = { resourceTypes: ['main_frame'] };
+      if (bucket.pathFilter) condition.urlFilter = bucket.pathFilter;
+      if (resolved.requestDomains) condition.requestDomains = resolved.requestDomains;
+      if (resolved.excludedRequestDomains) condition.excludedRequestDomains = resolved.excludedRequestDomains;
+
+      dnrRules.push({
+        id: nextId++,
+        priority: priorities[i],
+        action: {
+          type: 'redirect',
+          redirect: {
+            transform: {
+              queryTransform: { removeParams }
+            }
+          }
+        },
+        condition
+      });
+    }
+
+    return dnrRules;
+  }
+
+  // ===== Pure URL Cleaner (Popup / Options Tester / Context Menu) =====
+
+  function cleanUrl(rawUrl, rawConfig, { ignoreGlobalToggle = false } = {}) {
+    if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
+      return { ok: false, error: '无效链接' };
+    }
+    let urlObj;
+    try {
+      urlObj = new URL(rawUrl.trim());
+    } catch (_) {
+      return { ok: false, error: '无法解析该 URL' };
+    }
+    if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
+      return { ok: false, error: '仅支持 http / https 链接', unsupported: true };
+    }
+
+    const config = normalizeConfig(rawConfig);
+    const hostname = urlObj.hostname.toLowerCase();
+    const whitelisted = isHostWhitelisted(hostname, config.whitelistDomains);
+    const disabledSet = new Set(config.disabledPresets);
+
+    const paramRuleMap = new Map();
+    const matchedRules = new Set();
+
+    if ((ignoreGlobalToggle || config.enabled) && !whitelisted) {
+      const overriddenPresetIds = new Set();
+
+      for (const rule of config.customRules) {
+        if (!rule.enabled || !ruleMatchesUrl(rule, hostname, urlObj)) continue;
+        for (const oid of rule.overridePresetIds || []) overriddenPresetIds.add(oid);
+        for (const p of rule.params) {
+          if (!paramRuleMap.has(p)) paramRuleMap.set(p, `自定义: ${rule.name}`);
+        }
+      }
+
+      for (const group of PRESET_GROUPS) {
+        if (disabledSet.has(group.id) || overriddenPresetIds.has(group.id)) continue;
+        for (const entry of group.entries) {
+          if (!ruleMatchesUrl(entry, hostname, urlObj)) continue;
+          for (const p of entry.params) {
+            if (!paramRuleMap.has(p)) paramRuleMap.set(p, group.name);
+          }
+        }
+      }
+    }
+
+    const removedParams = [];
+    const keptParams = [];
+    const nextParams = new URLSearchParams();
+
+    for (const [key, value] of urlObj.searchParams.entries()) {
+      if (paramRuleMap.has(key)) {
+        const ruleName = paramRuleMap.get(key);
+        removedParams.push({ key, value, ruleName });
+        matchedRules.add(ruleName);
+      } else {
+        keptParams.push({ key, value });
+        nextParams.append(key, value);
+      }
+    }
+
+    const cleanedObj = new URL(urlObj.toString());
+    const serialized = nextParams.toString();
+    cleanedObj.search = serialized ? `?${serialized}` : '';
+
+    return {
+      ok: true,
+      hostname,
+      whitelisted,
+      originalUrl: urlObj.toString(),
+      cleanedUrl: cleanedObj.toString(),
+      changed: removedParams.length > 0,
+      removedParams,
+      keptParams,
+      matchedRules: [...matchedRules]
+    };
+  }
+
+  function getPresetParamCount(group) {
+    const all = new Set();
+    for (const entry of group.entries) {
+      for (const p of entry.params) all.add(p);
+    }
+    return all.size;
+  }
+
+  const api = {
+    PRESET_GROUPS,
+    DEFAULT_CONFIG,
+    normalizeDomain,
+    normalizeDomainList,
+    normalizeParamList,
+    normalizePathFilter,
+    normalizeCustomRule,
+    normalizeConfig,
+    ruleScopeKey,
+    domainMatches,
+    isHostWhitelisted,
+    ruleMatchesUrl,
+    findMatchingSitePresets,
+    buildDnrRules,
+    cleanUrl,
+    getPresetParamCount
+  };
+
+  root.PureUrlRules = api;
+  if (typeof module !== 'undefined' && module.exports) {
+    module.exports = api;
+  }
+})(typeof globalThis !== 'undefined' ? globalThis : self);
