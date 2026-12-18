@@ -8,7 +8,6 @@ const {
   normalizePathFilter,
   ruleScopeKey,
   findMatchingSitePresets,
-  buildDnrRules,
   cleanUrl,
   getPresetParamCount
 } = globalThis.PureUrlRules;
@@ -49,7 +48,16 @@ const presetRulesList = document.getElementById('preset-rules-list');
 const toastEl = document.getElementById('toast');
 
 let currentConfig = normalizeConfig(null);
+let activeRuleCount = 0;
+let outOfSync = false;
 let toastTimer = null;
+
+function acceptConfig(resp) {
+  currentConfig = resp.config;
+  activeRuleCount = resp.activeRuleCount;
+  outOfSync = Boolean(resp.outOfSync);
+  renderAll();
+}
 
 const draft = {
   editingRuleId: null,
@@ -81,12 +89,13 @@ function sendBg(message) {
 }
 
 async function saveFullConfig(nextConfig, toastMsg) {
-  const resp = await sendBg({ action: 'saveConfig', config: nextConfig });
+  const resp = await sendBg({ action: 'saveConfig', config: nextConfig, baseConfig: currentConfig });
   if (resp.status === 'ok' && resp.config) {
-    currentConfig = resp.config;
-    renderAll();
+    acceptConfig(resp);
     if (toastMsg) showToast(toastMsg);
+    return true;
   } else {
+    await refreshConfig();
     showToast(`保存失败：${resp.error || '请检查规则格式'}`);
   }
 }
@@ -268,8 +277,8 @@ function openRuleForEdit(rule) {
 // ===== Section Renderers =====
 
 function renderSummary() {
-  const dnrCount = buildDnrRules(currentConfig).length;
-  const statusText = currentConfig.enabled
+  const dnrCount = activeRuleCount;
+  const statusText = outOfSync ? '网络规则未同步，请重新加载扩展' : currentConfig.enabled
     ? `已启用 · 当前生效 ${dnrCount} 条网络层规则`
     : '当前已暂停净化';
   summarySubtitle.textContent = `${statusText} · ${currentConfig.customRules.length} 条自定义规则 · ${currentConfig.whitelistDomains.length} 个白名单域名`;
@@ -512,10 +521,9 @@ function renderPresets() {
       createButton(isActive ? '关闭' : '启用', `btn sm${isActive ? '' : ' primary'}`, async () => {
         const resp = await sendBg({ action: 'togglePreset', presetId: group.id, enabled: !isActive });
         if (resp.status === 'ok' && resp.config) {
-          currentConfig = resp.config;
-          renderAll();
+          acceptConfig(resp);
           showToast(`${group.name} 已${!isActive ? '启用' : '关闭'}`);
-        }
+        } else showToast(resp.error || '操作失败');
       })
     );
 
@@ -525,6 +533,12 @@ function renderPresets() {
 }
 
 function renderAll() {
+  const count = currentConfig.clearUrls.length;
+  document.getElementById('source-count').textContent = count ? `已加载 ${count} 条站点规则` : '未加载';
+  document.getElementById('source-current').hidden = count === 0;
+  document.getElementById('source-list').textContent = describeSource(currentConfig.clearUrls).join('\n');
+  sourceRemove.hidden = count === 0;
+  sourceAuto.checked = currentConfig.autoUpdate;
   renderSummary();
   renderTester();
   renderParamTags();
@@ -590,7 +604,7 @@ fillSampleBtn.addEventListener('click', () => {
 
 testerInput.addEventListener('input', renderTester);
 
-saveRuleBtn.addEventListener('click', () => {
+saveRuleBtn.addEventListener('click', async () => {
   commitParamInput();
 
   if (draft.params.length === 0) {
@@ -599,7 +613,14 @@ saveRuleBtn.addEventListener('click', () => {
     return;
   }
 
-  const domains = normalizeDomainList(ruleDomainsInput.value);
+  let domains;
+  try {
+    domains = normalizeDomainList(ruleDomainsInput.value, true);
+  } catch (error) {
+    showToast(error.message);
+    ruleDomainsInput.focus();
+    return;
+  }
   const pathFilter = normalizePathFilter(rulePathInput.value);
   const name = ruleNameInput.value.trim() || (domains.length > 0 ? domains.join(', ') : '自定义全局规则');
   const params = [...draft.params];
@@ -612,11 +633,12 @@ saveRuleBtn.addEventListener('click', () => {
   const next = structuredClone(currentConfig);
   if (draft.editingRuleId) {
     const target = next.customRules.find((r) => r.id === draft.editingRuleId);
-    if (target) {
-      Object.assign(target, { name, domains, pathFilter, params, overridePresetIds, presetImported });
+    if (!target) {
+      showToast('这条规则已被删除，请重新添加');
+      return;
     }
-    resetRuleForm();
-    saveFullConfig(next, '规则已更新');
+    Object.assign(target, { name, domains, pathFilter, params, overridePresetIds, presetImported });
+    if (await saveFullConfig(next, '规则已更新')) resetRuleForm();
     return;
   }
 
@@ -631,13 +653,12 @@ saveRuleBtn.addEventListener('click', () => {
     if (ruleNameInput.value.trim()) existing.name = ruleNameInput.value.trim();
 
     const addedCount = existing.params.length - beforeCount;
-    resetRuleForm();
-    saveFullConfig(
+    if (await saveFullConfig(
       next,
       addedCount > 0
         ? `已追加 ${addedCount} 个参数到「${existing.name}」（共 ${existing.params.length} 个）`
         : `参数已存在于「${existing.name}」中`
-    );
+    )) resetRuleForm();
     return;
   }
 
@@ -651,8 +672,7 @@ saveRuleBtn.addEventListener('click', () => {
     overridePresetIds,
     presetImported
   });
-  resetRuleForm();
-  saveFullConfig(next, '已添加自定义规则');
+  if (await saveFullConfig(next, '已添加自定义规则')) resetRuleForm();
 });
 
 cancelEditBtn.addEventListener('click', resetRuleForm);
@@ -698,9 +718,18 @@ importFile.addEventListener('change', async () => {
   if (!file) return;
   try {
     const parsed = JSON.parse(await file.text());
-    await saveFullConfig(normalizeConfig(parsed), '配置已导入并生效');
-  } catch (_) {
-    showToast('导入失败：JSON 格式无效');
+    if (!Array.isArray(parsed?.customRules) && !Array.isArray(parsed?.whitelistDomains) &&
+        !Array.isArray(parsed?.disabledPresets) && typeof parsed?.enabled !== 'boolean') {
+      throw new Error('请选择 PureURL 导出的配置文件');
+    }
+    if (parsed.customRules?.some(rule => rule?.domains === undefined)) {
+      throw new Error('自定义规则缺少 domains，若需全站匹配请明确填写空数组');
+    }
+    await saveFullConfig(normalizeConfig({
+      clearUrls: currentConfig.clearUrls, autoUpdate: currentConfig.autoUpdate, ...parsed
+    }), '配置已导入并生效');
+  } catch (error) {
+    showToast('导入失败：' + error.message);
   }
 });
 
@@ -711,15 +740,97 @@ resetBtn.addEventListener('click', () => {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && changes.pureUrlConfig) {
-    currentConfig = normalizeConfig(changes.pureUrlConfig.newValue);
-    renderAll();
+    refreshConfig();
   }
 });
 
-document.addEventListener('DOMContentLoaded', async () => {
+async function refreshConfig() {
   const resp = await sendBg({ action: 'getConfig' });
-  if (resp.status === 'ok' && resp.config) {
-    currentConfig = resp.config;
+  if (resp.status === 'ok') acceptConfig(resp);
+  else showToast(resp.error || '读取配置失败');
+}
+
+document.addEventListener('DOMContentLoaded', refreshConfig);
+
+// ClearURLs 只替换自己的规则集，导入前展示完整的域名和参数清单。
+const sourceFile = document.getElementById('source-file');
+const sourcePreview = document.getElementById('source-preview');
+const sourceRemove = document.getElementById('source-remove');
+let pendingSource = null;
+
+function cancelSource() {
+  pendingSource = null;
+  sourcePreview.hidden = true;
+}
+
+function describeSource(rules) {
+  return rules.map(rule => rule.domains.join(', ') + '  →  ' + rule.params.join(', '));
+}
+
+function previewSource(data) {
+  const { rules, skipped } = ClearUrlsImport.convert(data);
+  const count = rules.reduce((n, rule) => n + rule.params.length, 0);
+  document.getElementById('source-summary').textContent =
+    `待应用 ${rules.length} 条站点规则，共 ${count} 个参数项`;
+  document.getElementById('source-details').textContent = [
+    ...describeSource(rules),
+    '', '跳过或部分转换', ...skipped
+  ].join('\n');
+  pendingSource = rules;
+  sourcePreview.hidden = false;
+}
+
+document.getElementById('source-file-btn').addEventListener('click', () => sourceFile.click());
+sourceFile.addEventListener('change', async () => {
+  const file = sourceFile.files[0];
+  sourceFile.value = '';
+  if (!file) return;
+  cancelSource();
+  try {
+    if (file.size > 2 * 1024 * 1024) throw new Error('规则文件超过 2 MB');
+    previewSource(JSON.parse(await file.text()));
+  } catch (error) {
+    showToast('读取失败：' + error.message);
   }
-  renderAll();
 });
+
+document.getElementById('source-cancel').addEventListener('click', cancelSource);
+document.getElementById('source-apply').addEventListener('click', async () => {
+  if (!pendingSource) return;
+  if (await saveFullConfig({ ...currentConfig, autoUpdate: false, clearUrls: pendingSource }, 'ClearURLs 规则已应用')) cancelSource();
+});
+sourceRemove.addEventListener('click', async () => {
+  if (await saveFullConfig({ ...currentConfig, autoUpdate: false, clearUrls: [] }, 'ClearURLs 规则已移除')) cancelSource();
+});
+
+const sourceAuto = document.getElementById('source-auto');
+const sourceRefresh = document.getElementById('source-refresh');
+
+async function renderSourceStatus() {
+  const { clearUrlsStatus: status } = await chrome.storage.local.get('clearUrlsStatus');
+  const last = status?.successAt ? '上次官方同步成功于 ' + new Date(status.successAt).toLocaleString() : '尚未同步官方规则';
+  document.getElementById('source-status').textContent =
+    status?.error ? last + ' · 更新失败，保留原规则。' + status.error : last;
+}
+
+sourceAuto.addEventListener('change', async () => {
+  const autoUpdate = sourceAuto.checked;
+  if (await saveFullConfig({ ...currentConfig, autoUpdate }, autoUpdate ? '已开启自动更新' : '已暂停自动更新')) {
+    if (autoUpdate) sourceRefresh.click();
+  }
+});
+
+sourceRefresh.addEventListener('click', async () => {
+  sourceRefresh.disabled = true;
+  sourceRefresh.textContent = '正在更新…';
+  const resp = await sendBg({ action: 'refreshSource' });
+  sourceRefresh.disabled = false;
+  sourceRefresh.textContent = '立即更新';
+  showToast(resp.status === 'ok' ? '已同步官方规则' : resp.error || '更新失败');
+  await renderSourceStatus();
+});
+
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.clearUrlsStatus) renderSourceStatus();
+});
+renderSourceStatus();

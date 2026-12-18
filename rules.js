@@ -13,6 +13,7 @@
           pathFilter: '',
           params: [
             'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content',
+            'utm_source_platform', 'utm_creative_format', 'utm_marketing_tactic',
             'utm_id', 'utm_name', 'utm_reader', 'utm_viz_id', 'utm_pubreferrer', 'utm_swu',
             'fbclid', 'gclid', 'gbraid', 'wbraid', 'dclid', 'gclsrc',
             'msclkid', 'yclid', 'twclid', 'ttclid', 'li_fat_id', 'epik',
@@ -231,6 +232,8 @@
     enabled: true,
     disabledPresets: [],
     whitelistDomains: [],
+    autoUpdate: true,
+    clearUrls: [],
     customRules: []
   };
 
@@ -244,12 +247,21 @@
     s = s.split('/')[0].split('?')[0].split('#')[0];
     s = s.replace(/:\d+$/, '');
     s = s.replace(/^\*+\./, '').replace(/^\.+|\.+$/g, '');
-    // Chrome DNR requestDomains 要求合法的 ASCII 域名
-    if (!s || !/^[a-z0-9.-]+$/.test(s)) return '';
+    if (!s || /[\s@%\\:]/.test(s)) return '';
+    try {
+      if (/[^\x00-\x7f]/.test(s)) s = new URL('https://' + s).hostname;
+    } catch {
+      return '';
+    }
+    if (s.length > 253 || s.split('.').some(label =>
+      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(label))) return '';
     return s;
   }
 
-  function normalizeDomainList(list) {
+  function normalizeDomainList(list, strict = false) {
+    if (strict && list !== undefined && !Array.isArray(list) && typeof list !== 'string') {
+      throw new Error('域名列表格式无效');
+    }
     const arr = Array.isArray(list)
       ? list
       : typeof list === 'string'
@@ -259,10 +271,16 @@
     const out = [];
     for (const item of arr) {
       const d = normalizeDomain(item);
+      if (strict && !d && (Array.isArray(list) || item)) {
+        throw new Error('无效域名：' + item);
+      }
       if (d && !seen.has(d)) {
         seen.add(d);
         out.push(d);
       }
+    }
+    if (strict && typeof list === 'string' && list.trim() && !out.length) {
+      throw new Error('请填写有效域名或留空');
     }
     return out;
   }
@@ -308,7 +326,7 @@
     const params = normalizeParamList(raw.params);
     if (params.length === 0) return null;
 
-    const domains = normalizeDomainList(raw.domains);
+    const domains = normalizeDomainList(raw.domains, true);
     const pathFilter = normalizePathFilter(raw.pathFilter);
     const overridePresetIds = Array.isArray(raw.overridePresetIds)
       ? [...new Set(raw.overridePresetIds.filter((id) => VALID_SITE_PRESET_IDS.has(id)))]
@@ -338,7 +356,13 @@
     const disabledPresets = Array.isArray(src.disabledPresets)
       ? [...new Set(src.disabledPresets.filter((id) => VALID_PRESET_IDS.has(id)))]
       : [];
-    const whitelistDomains = normalizeDomainList(src.whitelistDomains);
+    const whitelistDomains = normalizeDomainList(src.whitelistDomains, true);
+    const clearUrls = Array.isArray(src.clearUrls) ? src.clearUrls.map(entry => {
+      const domains = normalizeDomainList(entry?.domains, true);
+      const params = normalizeParamList(entry?.params);
+      if (!domains.length || !params.length) throw new Error('ClearURLs 规则缺少域名或参数');
+      return { domains, params };
+    }) : [];
     const customRules = Array.isArray(src.customRules)
       ? src.customRules.map((r, i) => normalizeCustomRule(r, i)).filter(Boolean)
       : [];
@@ -347,6 +371,8 @@
       enabled: typeof src.enabled === 'boolean' ? src.enabled : DEFAULT_CONFIG.enabled,
       disabledPresets,
       whitelistDomains,
+      autoUpdate: src.autoUpdate !== false,
+      clearUrls,
       customRules
     };
   }
@@ -368,10 +394,17 @@
     );
   }
 
+  // 只从路径开始匹配。末尾的 ? 表示路径结束并紧跟查询串。
+  function pathPattern(filter) {
+    const literal = filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const exact = filter.endsWith('?') && filter.startsWith('/');
+    const prefix = exact ? '' : filter.startsWith('/') ? '(/[^?#]*)?' : '/[^?#]*';
+    return '^https?://[^/?#]+' + prefix + literal;
+  }
+
   function pathMatches(urlObj, pathFilter) {
     if (!pathFilter) return true;
-    if (!urlObj) return false;
-    return `${urlObj.pathname}${urlObj.search}`.includes(pathFilter);
+    return !!urlObj && new RegExp(pathPattern(pathFilter)).test(urlObj.href);
   }
 
   function ruleMatchesUrl(rule, hostname, urlObj, { requireDomains = false } = {}) {
@@ -380,6 +413,11 @@
     if (requireDomains && domains.length === 0) return false;
     const domainOk = domains.length === 0 || domains.some((d) => domainMatches(hostname, d));
     return domainOk && pathMatches(urlObj, rule.pathFilter);
+  }
+
+  function isQuickSiteRule(rule, hostname) {
+    return rule.enabled && rule.domains.length === 1 &&
+      rule.domains[0] === hostname && !rule.pathFilter && !rule.presetImported;
   }
 
   function intersectDomainLists(domainsA, domainsB) {
@@ -404,6 +442,7 @@
   function pathCoveredBy(pathA, pathB) {
     if (!pathB) return true;
     if (!pathA) return false;
+    if (pathB.startsWith('/') && pathB.endsWith('?')) return pathA.startsWith(pathB);
     return pathA.includes(pathB);
   }
 
@@ -507,6 +546,11 @@
       });
     }
 
+    for (const entry of config.clearUrls) {
+      rawEntries.push({ kind: 'custom', domains: entry.domains, params: entry.params,
+        pathFilter: '', overridePresetIds: [] });
+    }
+
     // 被自定义规则完整覆盖并声明覆写的预设项直接移除
     return rawEntries.filter((entry) => {
       if (entry.kind !== 'preset') return true;
@@ -520,13 +564,6 @@
     });
   }
 
-  function isBucketOverriddenBy(bucket, overridePresetIds) {
-    return (
-      bucket.presetIds.size > 0 &&
-      [...bucket.presetIds].every((id) => overridePresetIds.has(id))
-    );
-  }
-
   function createBucketMap(entries) {
     const bucketMap = new Map();
     const getOrCreate = (domains, pathFilter) => {
@@ -535,34 +572,19 @@
       let bucket = bucketMap.get(key);
       if (!bucket) {
         bucket = {
-          key,
           domains: sortedDomains,
           pathFilter,
-          params: new Set(),
-          presetIds: new Set(),
-          overridePresetIds: new Set()
+          entries: [],
+          params: new Set()
         };
         bucketMap.set(key, bucket);
       }
       return bucket;
     };
 
-    // 先写入自定义规则，使同桶内的 overridePresetIds 先就位
     for (const entry of entries) {
-      if (entry.kind !== 'custom') continue;
-      const bucket = getOrCreate(entry.domains, entry.pathFilter);
-      for (const p of entry.params) bucket.params.add(p);
-      for (const oid of entry.overridePresetIds) bucket.overridePresetIds.add(oid);
+      getOrCreate(entry.domains, entry.pathFilter).entries.push(entry);
     }
-
-    for (const entry of entries) {
-      if (entry.kind !== 'preset') continue;
-      const bucket = getOrCreate(entry.domains, entry.pathFilter);
-      if (bucket.overridePresetIds.has(entry.presetId)) continue;
-      for (const p of entry.params) bucket.params.add(p);
-      bucket.presetIds.add(entry.presetId);
-    }
-
     return { bucketMap, getOrCreate };
   }
 
@@ -579,30 +601,14 @@
 
         let interPath = '';
         if (a.pathFilter && b.pathFilter) {
-          if (a.pathFilter.includes(b.pathFilter)) interPath = a.pathFilter;
-          else if (b.pathFilter.includes(a.pathFilter)) interPath = b.pathFilter;
+          if (pathCoveredBy(a.pathFilter, b.pathFilter)) interPath = a.pathFilter;
+          else if (pathCoveredBy(b.pathFilter, a.pathFilter)) interPath = b.pathFilter;
           else continue;
         } else {
           interPath = a.pathFilter || b.pathFilter;
         }
 
-        const interKey = `${interDomains.join(',')}||${interPath}`;
-        if (interKey === a.key || interKey === b.key) continue;
-
-        const inter = getOrCreate(interDomains, interPath);
-        const mergedOverrides = new Set([
-          ...inter.overridePresetIds,
-          ...a.overridePresetIds,
-          ...b.overridePresetIds
-        ]);
-        for (const oid of mergedOverrides) inter.overridePresetIds.add(oid);
-
-        if (!isBucketOverriddenBy(a, mergedOverrides)) {
-          for (const p of a.params) inter.params.add(p);
-        }
-        if (!isBucketOverriddenBy(b, mergedOverrides)) {
-          for (const p of b.params) inter.params.add(p);
-        }
+        getOrCreate(interDomains, interPath);
       }
     }
   }
@@ -611,17 +617,16 @@
     const supersets = buckets.map(() => []);
 
     for (let i = 0; i < buckets.length; i++) {
+      const target = buckets[i];
+      const matching = [...target.entries];
       for (let j = 0; j < buckets.length; j++) {
         if (i === j) continue;
-        const target = buckets[i];
         const source = buckets[j];
         if (
           domainSetCoveredBy(target.domains, source.domains) &&
           pathCoveredBy(target.pathFilter, source.pathFilter)
         ) {
-          if (!isBucketOverriddenBy(source, target.overridePresetIds)) {
-            for (const p of source.params) target.params.add(p);
-          }
+          matching.push(...source.entries);
           const reverseCovered =
             domainSetCoveredBy(source.domains, target.domains) &&
             pathCoveredBy(source.pathFilter, target.pathFilter);
@@ -629,6 +634,13 @@
             supersets[i].push(j);
           }
         }
+      }
+
+      // 按来源合并原始条目。父级已展开的参数可能含有本站明确覆写的预设。
+      const overrides = new Set(matching.flatMap(entry => entry.overridePresetIds));
+      for (const entry of matching) {
+        if (entry.kind === 'preset' && overrides.has(entry.presetId)) continue;
+        for (const param of entry.params) target.params.add(param);
       }
     }
 
@@ -674,7 +686,10 @@
       if (resolved.skip) continue;
 
       const condition = { resourceTypes: ['main_frame'] };
-      if (bucket.pathFilter) condition.urlFilter = bucket.pathFilter;
+      if (bucket.pathFilter) {
+        condition.regexFilter = pathPattern(bucket.pathFilter);
+        condition.isUrlFilterCaseSensitive = true;
+      }
       if (resolved.requestDomains) condition.requestDomains = resolved.requestDomains;
       if (resolved.excludedRequestDomains) condition.excludedRequestDomains = resolved.excludedRequestDomains;
 
@@ -731,6 +746,13 @@
         }
       }
 
+      for (const entry of config.clearUrls) {
+        if (!ruleMatchesUrl(entry, hostname, urlObj)) continue;
+        for (const p of entry.params) {
+          if (!paramRuleMap.has(p)) paramRuleMap.set(p, 'ClearURLs');
+        }
+      }
+
       for (const group of PRESET_GROUPS) {
         if (disabledSet.has(group.id) || overriddenPresetIds.has(group.id)) continue;
         for (const entry of group.entries) {
@@ -744,29 +766,47 @@
 
     const removedParams = [];
     const keptParams = [];
-    const nextParams = new URLSearchParams();
+    const keepRaw = [];
+    const utmGroup = (ignoreGlobalToggle || config.enabled) && !whitelisted &&
+      !disabledSet.has('global_utm') && PRESET_GROUPS.find(group => group.id === 'global_utm');
+    const original = rawUrl.trim();
+    const hash = original.indexOf('#');
+    const beforeHash = hash < 0 ? original : original.slice(0, hash);
+    const query = urlObj.search ? beforeHash.slice(beforeHash.indexOf('?') + 1) : '';
 
-    for (const [key, value] of urlObj.searchParams.entries()) {
+    for (const part of query ? query.split('&') : []) {
+      if (!part) {
+        keepRaw.push(part);
+        continue;
+      }
+      // 使用 URLSearchParams 解码用于匹配，输出保留原始字节和无等号参数。
+      const [key, value] = new URLSearchParams('?' + part).entries().next().value;
+      if (utmGroup && /^utm_.+/i.test(key) && !paramRuleMap.has(key)) {
+        paramRuleMap.set(key, utmGroup.name);
+      }
       if (paramRuleMap.has(key)) {
         const ruleName = paramRuleMap.get(key);
         removedParams.push({ key, value, ruleName });
         matchedRules.add(ruleName);
       } else {
         keptParams.push({ key, value });
-        nextParams.append(key, value);
+        keepRaw.push(part);
       }
     }
 
-    const cleanedObj = new URL(urlObj.toString());
-    const serialized = nextParams.toString();
-    cleanedObj.search = serialized ? `?${serialized}` : '';
+    let cleanedUrl = rawUrl;
+    if (removedParams.length) {
+      const suffix = hash < 0 ? '' : original.slice(hash);
+      cleanedUrl = original.slice(0, original.indexOf('?')) +
+        (keepRaw.length ? '?' + keepRaw.join('&') : '') + suffix;
+    }
 
     return {
       ok: true,
       hostname,
       whitelisted,
       originalUrl: urlObj.toString(),
-      cleanedUrl: cleanedObj.toString(),
+      cleanedUrl,
       changed: removedParams.length > 0,
       removedParams,
       keptParams,
@@ -795,6 +835,7 @@
     domainMatches,
     isHostWhitelisted,
     ruleMatchesUrl,
+    isQuickSiteRule,
     findMatchingSitePresets,
     buildDnrRules,
     cleanUrl,

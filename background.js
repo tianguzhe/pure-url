@@ -1,10 +1,11 @@
-importScripts('rules.js');
+importScripts('rules.js', 'clearurls.js');
 
 const {
   normalizeConfig,
   normalizeDomain,
+  normalizeDomainList,
   normalizeParamList,
-  ruleMatchesUrl,
+  isQuickSiteRule,
   buildDnrRules,
   cleanUrl
 } = globalThis.PureUrlRules;
@@ -21,13 +22,20 @@ function isHttpUrl(url) {
 
 async function loadConfig() {
   const stored = await chrome.storage.local.get(STORAGE_KEY);
-  return normalizeConfig(stored[STORAGE_KEY]);
-}
-
-async function persistConfig(config) {
-  const normalized = normalizeConfig(config);
-  await chrome.storage.local.set({ [STORAGE_KEY]: normalized });
-  return normalized;
+  const raw = stored[STORAGE_KEY];
+  // 1.0 允许连续的点和首尾连字符。隔离无法迁移的条目，避免空域名变为全局规则。
+  if (raw && raw.clearUrls === undefined && Array.isArray(raw.customRules)) {
+    const whitelistDomains = normalizeDomainList(raw.whitelistDomains);
+    const customRules = raw.customRules.filter(rule => Array.isArray(rule?.domains) &&
+      rule.domains.every(domain => normalizeDomain(domain)));
+    if (customRules.length !== raw.customRules.length ||
+        whitelistDomains.length !== raw.whitelistDomains?.length) {
+      await chrome.storage.local.set({ pureUrlLegacyBackup: raw });
+      console.warn('旧版配置包含无效域名，原配置已备份到 pureUrlLegacyBackup');
+      return normalizeConfig({ ...raw, whitelistDomains, customRules });
+    }
+  }
+  return normalizeConfig(raw);
 }
 
 async function syncBadge(config, activeRuleCount) {
@@ -51,31 +59,63 @@ async function syncBadge(config, activeRuleCount) {
   await chrome.action.setTitle({ title });
 }
 
-function syncDnrAndBadge(configOverride) {
-  const run = async () => {
-    const config = configOverride ? normalizeConfig(configOverride) : await loadConfig();
-    const nextRules = buildDnrRules(config);
-    const existingRules = await chrome.declarativeNetRequest.getDynamicRules();
-
-    await chrome.declarativeNetRequest.updateDynamicRules({
-      removeRuleIds: existingRules.map((r) => r.id),
-      addRules: nextRules
-    });
-
-    await syncBadge(config, nextRules.length);
-    return { config, activeRuleCount: nextRules.length };
-  };
-
-  const next = syncQueue.then(run, run);
+function enqueue(run) {
+  const next = syncQueue.then(run);
   syncQueue = next.catch(() => {});
   return next;
 }
 
-async function updateConfig(mutator) {
-  const current = await loadConfig();
-  const nextDraft = mutator(structuredClone(current)) || current;
-  const saved = await persistConfig(nextDraft);
-  return await syncDnrAndBadge(saved);
+let compiled;
+function compile(config) {
+  const key = JSON.stringify(config);
+  if (compiled?.key !== key) compiled = { key, rules: buildDnrRules(config) };
+  return compiled.rules;
+}
+
+// Chrome 返回的字段顺序和集合顺序可能变化。
+function ruleSignature(rules) {
+  return JSON.stringify(rules, (_, value) => {
+    if (Array.isArray(value)) {
+      return [...value].sort((a, b) => typeof a === 'string' ? a.localeCompare(b) : a.id - b.id);
+    }
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]));
+    }
+    return value;
+  });
+}
+
+async function replaceRules(previous, next) {
+  await chrome.declarativeNetRequest.updateDynamicRules({
+    removeRuleIds: previous.map(rule => rule.id),
+    addRules: next
+  });
+}
+
+// DNR 更新具有原子性，成功后再发布配置。存储失败则恢复上一次实际规则。
+function updateConfig(mutator) {
+  return enqueue(async () => {
+    const current = await loadConfig();
+    const draft = mutator(structuredClone(current));
+    if (draft === null) return; // 官方规则未变化
+    const config = normalizeConfig(draft);
+    const next = compile(config);
+    const previous = await chrome.declarativeNetRequest.getDynamicRules();
+    await replaceRules(previous, next);
+    try {
+      await chrome.storage.local.set({ [STORAGE_KEY]: config });
+    } catch (error) {
+      try {
+        await replaceRules(next, previous);
+      } catch (rollbackError) {
+        console.error('恢复网络规则失败', rollbackError);
+        throw new Error('配置写入和规则恢复失败，请重新加载扩展');
+      }
+      throw error;
+    }
+    await syncBadge(config, next.length).catch(error => console.warn('角标更新失败', error));
+    return { config, activeRuleCount: next.length };
+  });
 }
 
 function setupContextMenus() {
@@ -165,14 +205,27 @@ const copyAndToastInPage = (text, message) => {
 
 const MESSAGE_HANDLERS = {
   async getConfig() {
-    const config = await loadConfig();
-    return { status: 'ok', config, activeRuleCount: buildDnrRules(config).length };
+    return enqueue(async () => {
+      const config = await loadConfig();
+      const active = await chrome.declarativeNetRequest.getDynamicRules();
+      return { status: 'ok', config, activeRuleCount: active.length,
+        outOfSync: ruleSignature(active) !== ruleSignature(compile(config)) };
+    });
   },
 
   async saveConfig(request) {
-    const saved = await persistConfig(request.config);
-    const res = await syncDnrAndBadge(saved);
+    const res = await updateConfig(current => {
+      if (request.baseConfig && JSON.stringify(current) !== JSON.stringify(normalizeConfig(request.baseConfig))) {
+        throw new Error('配置已在其他窗口修改，请重试');
+      }
+      return request.config;
+    });
     return { status: 'ok', ...res };
+  },
+
+  async refreshSource() {
+    await refreshSource('manual');
+    return { status: 'ok' };
   },
 
   async setEnabled(request) {
@@ -201,6 +254,9 @@ const MESSAGE_HANDLERS = {
     if (!domain) return { status: 'error', error: '无效域名' };
 
     const res = await updateConfig((cfg) => {
+      if (cfg.whitelistDomains.some(parent => domain.endsWith('.' + parent))) {
+        throw new Error('请在设置页移除父域名白名单');
+      }
       const idx = cfg.whitelistDomains.indexOf(domain);
       if (idx >= 0) cfg.whitelistDomains.splice(idx, 1);
       else cfg.whitelistDomains.push(domain);
@@ -212,21 +268,14 @@ const MESSAGE_HANDLERS = {
   async toggleQuickSiteParam(request) {
     const hostname = normalizeDomain(request.hostname);
     const [param] = normalizeParamList([request.param]);
-    if (!hostname || !param) return { status: 'error', error: '无效参数或域名' };
-
-    let urlObj = null;
-    if (typeof request.url === 'string' && request.url) {
-      try {
-        urlObj = new URL(request.url);
-      } catch (_) {}
+    if (!hostname || !param || param !== request.param) {
+      return { status: 'error', error: '无法快捷添加此参数或域名' };
     }
 
     const res = await updateConfig((cfg) => {
-      const matchOpts = { requireDomains: true };
-
-      // 1. 已有匹配当前站点的自定义规则包含该参数 -> 移除（为空则删规则）
+      // 弹窗只能修改本站独立规则，不能删除其他域名、特定路径或接管预设的配置。
       const existingIdx = cfg.customRules.findIndex(
-        (r) => ruleMatchesUrl(r, hostname, urlObj, matchOpts) && r.params.includes(param)
+        r => isQuickSiteRule(r, hostname) && r.params.includes(param)
       );
       if (existingIdx >= 0) {
         const rule = cfg.customRules[existingIdx];
@@ -235,20 +284,10 @@ const MESSAGE_HANDLERS = {
         return cfg;
       }
 
-      // 2. 否则追加到同域名无路径规则，其次追加到覆盖当前站点的单域名规则
-      let targetIdx = cfg.customRules.findIndex(
-        (r) => r.domains.length === 1 && r.domains[0] === hostname && !r.pathFilter
-      );
-      if (targetIdx < 0) {
-        targetIdx = cfg.customRules.findIndex(
-          (r) => r.domains.length === 1 && ruleMatchesUrl(r, hostname, urlObj, matchOpts)
-        );
-      }
-
+      const targetIdx = cfg.customRules.findIndex(r => isQuickSiteRule(r, hostname));
       if (targetIdx >= 0) {
         const rule = cfg.customRules[targetIdx];
-        if (!rule.params.includes(param)) rule.params.push(param);
-        rule.enabled = true;
+        rule.params.push(param);
       } else {
         cfg.customRules.unshift({
           id: `site-${hostname}-${Date.now()}`,
@@ -269,6 +308,8 @@ const MESSAGE_HANDLERS = {
     const rawUrl = String(request.url || '');
     if (!Number.isFinite(tabId) || !rawUrl) return { status: 'error', error: '无效标签页' };
 
+    const tab = await chrome.tabs.get(tabId);
+    if (tab.url !== rawUrl) return { status: 'error', error: '页面已跳转，请重试' };
     const config = await loadConfig();
     const result = cleanUrl(rawUrl, config, { ignoreGlobalToggle: true });
     if (result.ok && result.changed) {
@@ -314,7 +355,7 @@ if (chrome.commands && chrome.commands.onCommand) {
       await updateConfig((cfg) => {
         cfg.enabled = !cfg.enabled;
         return cfg;
-      }).catch(() => {});
+      }).catch(error => console.error("快捷键切换失败", error));
     }
   });
 }
@@ -334,17 +375,106 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   return true;
 });
 
-chrome.runtime.onInstalled.addListener(async () => {
+function initialize() {
   setupContextMenus();
-  const stored = await chrome.storage.local.get(STORAGE_KEY);
-  const config = normalizeConfig(stored[STORAGE_KEY]);
-  if (!stored[STORAGE_KEY]) {
-    await persistConfig(config);
-  }
-  await syncDnrAndBadge(config);
-});
+  updateConfig(config => config).then(async () => {
+    if (!await chrome.alarms.get(SOURCE_ALARM)) {
+      chrome.alarms.create(SOURCE_ALARM, { periodInMinutes: 1440 });
+    }
+    await refreshSource('startup');
+  }).catch(error => console.error('初始化或更新失败', error));
+}
 
-chrome.runtime.onStartup.addListener(async () => {
-  setupContextMenus();
-  await syncDnrAndBadge();
+chrome.runtime.onInstalled.addListener(initialize);
+chrome.runtime.onStartup.addListener(initialize);
+
+// 普通导航由 DNR 先处理。提交后补齐未枚举的 utm_*，并处理同文档导航。
+async function cleanNavigation({ tabId, frameId, documentId, url }) {
+  if (frameId !== 0 || tabId < 0 || !documentId || !isHttpUrl(url) || !url.includes('?')) return;
+  const config = await enqueue(loadConfig);
+  if (!config.enabled) return;
+  const result = cleanUrl(url, config);
+  if (!result.changed) return;
+  await chrome.scripting.executeScript({
+    target: { tabId, documentIds: [documentId] },
+    injectImmediately: true,
+    func: (expected, cleaned) => {
+      // 等待期间页面可能已再次跳转。保留路由状态，不增加历史记录。
+      if (location.href === expected) history.replaceState(history.state, '', cleaned);
+    },
+    args: [url, result.cleanedUrl]
+  });
+}
+
+function handleNavigation(details) {
+  cleanNavigation(details).catch(error => console.debug('页面已离开或不允许净化', error));
+}
+
+const navigationFilter = { url: [{ schemes: ['http', 'https'] }] };
+chrome.webNavigation.onCommitted.addListener(handleNavigation, navigationFilter);
+chrome.webNavigation.onHistoryStateUpdated.addListener(handleNavigation, navigationFilter);
+
+const SOURCE_ALARM = 'clearurls-daily';
+const SOURCE_STATUS = 'clearUrlsStatus';
+let sourceUpdate;
+
+async function fetchSourceFile(file) {
+  const response = await fetch('https://rules2.clearurls.xyz/' + file, {
+    credentials: 'omit', redirect: 'error', cache: 'no-store',
+    signal: AbortSignal.timeout(15000)
+  });
+  if (!response.ok) throw new Error('下载失败 HTTP ' + response.status);
+  const data = await response.arrayBuffer();
+  if (data.byteLength > 2 * 1024 * 1024) throw new Error('规则文件超过 2 MB');
+  return data;
+}
+
+async function downloadSource() {
+  const [data, hash] = await Promise.all([
+    fetchSourceFile('data.minify.json'), fetchSourceFile('rules.minify.hash')
+  ]);
+  const decoder = new TextDecoder();
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
+  const hex = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
+  if (hex !== decoder.decode(hash).trim().toLowerCase()) throw new Error('规则文件 SHA-256 校验失败');
+  return ClearUrlsImport.convert(JSON.parse(decoder.decode(data))).rules;
+}
+
+async function syncSource(trigger) {
+  const manual = trigger === 'manual';
+  const config = await enqueue(loadConfig);
+  const status = (await chrome.storage.local.get(SOURCE_STATUS))[SOURCE_STATUS] || {};
+  if (!manual && !config.autoUpdate) return;
+  if (trigger === 'startup' && Date.now() - status.checkedAt < 86400000) return;
+  try {
+    const rules = await downloadSource();
+    await updateConfig(current => {
+      // 下载期间仍允许用户修改配置，停用自动更新或手动换源时放弃本次写入。
+      if ((!manual && !current.autoUpdate) ||
+          JSON.stringify(current.clearUrls) !== JSON.stringify(config.clearUrls)) {
+        throw new Error('规则设置已变化，本次更新取消');
+      }
+      if (JSON.stringify(current.clearUrls) === JSON.stringify(rules)) return null;
+      current.clearUrls = rules;
+      return current;
+    });
+    const now = Date.now();
+    await chrome.storage.local.set({ [SOURCE_STATUS]: { checkedAt: now, successAt: now } });
+  } catch (error) {
+    await chrome.storage.local.set({ [SOURCE_STATUS]: {
+      checkedAt: Date.now(), successAt: status.successAt, error: error.message
+    } });
+    throw error;
+  }
+}
+
+function refreshSource(trigger) {
+  if (!sourceUpdate) {
+    sourceUpdate = syncSource(trigger).finally(() => { sourceUpdate = null; });
+  }
+  return sourceUpdate;
+}
+
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === SOURCE_ALARM) refreshSource('alarm').catch(error => console.warn('规则更新失败', error));
 });

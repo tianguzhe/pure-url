@@ -1,12 +1,15 @@
 {
   "manifest_version": 3,
   "name": "PureURL · 链接净化",
-  "version": "1.0",
+  "version": "1.1",
+  "minimum_chrome_version": "106",
   "description": "按网站精确匹配去除 URL 追踪参数（Google、YouTube、B站、X 等），支持当前页点选删参、域名白名单与自定义规则。",
   "permissions": [
     "declarativeNetRequest",
     "storage",
+    "alarms",
     "tabs",
+    "webNavigation",
     "contextMenus",
     "scripting"
   ],

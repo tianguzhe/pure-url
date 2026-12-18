@@ -578,6 +578,16 @@
         grid-template-columns: 1fr;
       }
     }
+    [hidden] { display: none !important; }
+    .source-preview {
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+      font: 12px/1.8 ui-monospace, monospace;
+      color: var(--text-secondary);
+    }
+    .source-actions { display: flex; flex-wrap: wrap; gap: 8px; }
   </style>
 </head>
 <body>
@@ -609,6 +619,36 @@
         <input type="text" id="tester-input" placeholder="粘贴任意网址测试规则效果，例如 https://www.google.com/search?q=...&oq=...&gs_lcrp=...&sourceid=chrome">
         <div class="tester-result" id="tester-result">
           <div class="form-hint">输入或粘贴任意 http/https 链接，实时查看匹配规则与净化结果。</div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>ClearURLs 规则</h2>
+        <span class="card-head-sub" id="source-count"></span>
+      </div>
+      <div class="card-body">
+        <div class="form-hint">仅导入明确的站点和参数名。跳过复杂匹配、例外和重定向。从 rules2.clearurls.xyz 更新，保留自定义规则和白名单。手动导入文件或移除规则后暂停自动更新。</div>
+        <div class="source-actions">
+          <label class="btn"><input type="checkbox" id="source-auto">每天自动更新</label>
+          <button type="button" class="btn primary" id="source-refresh">立即更新</button>
+          <button type="button" class="btn" id="source-file-btn">选择规则文件</button>
+          <input type="file" id="source-file" accept=".json,application/json" hidden>
+          <button type="button" class="btn danger" id="source-remove" hidden>移除 ClearURLs 规则</button>
+        </div>
+        <div class="form-hint" id="source-status" role="status"></div>
+        <details id="source-current" hidden>
+          <summary class="form-hint">查看已加载的域名和参数</summary>
+          <pre class="source-preview" id="source-list"></pre>
+        </details>
+        <div id="source-preview" hidden>
+          <strong id="source-summary"></strong>
+          <pre class="source-preview" id="source-details"></pre>
+          <div class="source-actions">
+            <button type="button" class="btn primary" id="source-apply">应用预览中的规则</button>
+            <button type="button" class="btn" id="source-cancel">取消</button>
+          </div>
         </div>
       </div>
     </section>
@@ -693,6 +733,7 @@
   <div class="toast" id="toast"></div>
 
   <script src="rules.js"></script>
+  <script src="clearurls.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

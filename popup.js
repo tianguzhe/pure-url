@@ -1,10 +1,10 @@
 const {
   PRESET_GROUPS,
   normalizeConfig,
-  ruleMatchesUrl,
+  isQuickSiteRule,
   cleanUrl,
   getPresetParamCount,
-  buildDnrRules
+  domainMatches
 } = globalThis.PureUrlRules;
 
 const ruleCountTag = document.getElementById('rule-count-tag');
@@ -25,6 +25,15 @@ const presetsGridEl = document.getElementById('presets-grid');
 const optionsBtn = document.getElementById('options-btn');
 
 let currentConfig = normalizeConfig(null);
+let activeRuleCount = 0;
+let outOfSync = false;
+
+function acceptConfig(resp) {
+  currentConfig = resp.config;
+  activeRuleCount = resp.activeRuleCount;
+  outOfSync = Boolean(resp.outOfSync);
+  renderAll();
+}
 let activeTab = null;
 let lastCleanResult = null;
 let copyTimer = null;
@@ -44,28 +53,35 @@ function sendBg(message) {
 async function applyBgMutation(message) {
   const resp = await sendBg(message);
   if (resp.status === 'ok' && resp.config) {
-    currentConfig = resp.config;
+    acceptConfig(resp);
+  } else {
     renderAll();
+    showError(resp.error || '操作失败，请重试');
   }
   return resp;
 }
 
-function getCustomSiteParams(urlObj, hostname, config) {
+function getCustomSiteParams(hostname, config) {
   const params = new Set();
   for (const r of config.customRules) {
-    if (r.enabled && ruleMatchesUrl(r, hostname, urlObj, { requireDomains: true })) {
+    if (isQuickSiteRule(r, hostname)) {
       for (const p of r.params) params.add(p);
     }
   }
   return params;
 }
 
+function showError(message) {
+  siteStatusEl.className = 'site-status';
+  siteStatusEl.textContent = message;
+  siteStatusEl.title = message;
+}
+
 function renderHeader(config) {
-  const activeCount = buildDnrRules(config).length;
   masterToggle.checked = config.enabled;
   toggleWrap.classList.toggle('active', config.enabled);
   toggleText.textContent = config.enabled ? '已启用' : '已暂停';
-  ruleCountTag.textContent = config.enabled ? `${activeCount} 条规则` : '已暂停';
+  ruleCountTag.textContent = outOfSync ? '规则未同步' : config.enabled ? `${activeRuleCount} 条规则` : '已暂停';
 }
 
 function renderUnsupportedSite() {
@@ -87,7 +103,7 @@ function renderUnsupportedSite() {
   paramsChipsEl.appendChild(note);
 }
 
-function renderParamChips(urlObj, hostname, tabUrl, customSiteParams, removedMap) {
+function renderParamChips(urlObj, hostname, customSiteParams, removedMap) {
   const allParams = [...urlObj.searchParams.entries()];
   if (allParams.length === 0) {
     paramsHintEl.textContent = '';
@@ -137,7 +153,7 @@ function renderParamChips(urlObj, hostname, tabUrl, customSiteParams, removedMap
     }
 
     chip.addEventListener('click', () => {
-      applyBgMutation({ action: 'toggleQuickSiteParam', hostname, url: tabUrl, param: key });
+      applyBgMutation({ action: 'toggleQuickSiteParam', hostname, param: key });
     });
 
     paramsChipsEl.appendChild(chip);
@@ -162,12 +178,13 @@ function renderSiteSection(config, tab) {
   siteHostEl.textContent = hostname;
   siteHostEl.title = tab.url;
 
+  const parent = config.whitelistDomains.find(d => d !== hostname && domainMatches(hostname, d));
   whitelistBtn.disabled = false;
-  whitelistBtn.textContent = whitelisted ? '移出白名单' : '放行此站点';
+  whitelistBtn.textContent = parent ? '管理白名单' : whitelisted ? '移出白名单' : '放行此站点';
   whitelistBtn.classList.toggle('is-whitelisted', whitelisted);
 
   if (whitelisted) {
-    siteStatusEl.textContent = '当前站点在白名单中（跳过自动净化）';
+    siteStatusEl.textContent = parent ? `由 ${parent} 白名单放行` : '当前站点在白名单中（跳过自动净化）';
     siteStatusEl.className = 'site-status whitelisted';
   } else if (!config.enabled) {
     siteStatusEl.textContent = '全局净化已暂停';
@@ -180,9 +197,9 @@ function renderSiteSection(config, tab) {
     siteStatusEl.className = 'site-status protected';
   }
 
-  const customSiteParams = getCustomSiteParams(urlObj, hostname, config);
+  const customSiteParams = getCustomSiteParams(hostname, config);
   const removedMap = new Map(res.removedParams.map((p) => [p.key, p.ruleName]));
-  renderParamChips(urlObj, hostname, tab.url, customSiteParams, removedMap);
+  renderParamChips(urlObj, hostname, customSiteParams, removedMap);
 
   const canClean = forcePreview.ok && forcePreview.changed;
   cleanTabBtn.disabled = !canClean;
@@ -231,6 +248,7 @@ function renderAll() {
   renderHeader(currentConfig);
   renderSiteSection(currentConfig, activeTab);
   renderPresets(currentConfig);
+  if (outOfSync) showError('网络规则未同步，请重新加载扩展');
 }
 
 masterToggle.addEventListener('change', () => {
@@ -239,6 +257,11 @@ masterToggle.addEventListener('change', () => {
 
 whitelistBtn.addEventListener('click', () => {
   if (!lastCleanResult || !lastCleanResult.hostname) return;
+  const host = lastCleanResult.hostname;
+  if (currentConfig.whitelistDomains.some(d => d !== host && domainMatches(host, d))) {
+    chrome.runtime.openOptionsPage();
+    return;
+  }
   applyBgMutation({ action: 'toggleWhitelist', domain: lastCleanResult.hostname });
 });
 
@@ -249,6 +272,7 @@ cleanTabBtn.addEventListener('click', async () => {
     tabId: activeTab.id,
     url: activeTab.url
   });
+  if (resp.status !== 'ok') showError(resp.error || '净化失败');
   if (resp.status === 'ok' && resp.changed && resp.cleanedUrl) {
     activeTab = { ...activeTab, url: resp.cleanedUrl };
     renderAll();
@@ -279,19 +303,24 @@ optionsBtn.addEventListener('click', () => {
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
   if (areaName === 'local' && changes.pureUrlConfig) {
-    currentConfig = normalizeConfig(changes.pureUrlConfig.newValue);
+    refreshConfig();
+  }
+});
+
+async function refreshConfig() {
+  const resp = await sendBg({ action: 'getConfig' });
+  if (resp.status === 'ok') acceptConfig(resp);
+  else showError(resp.error || '读取配置失败');
+}
+
+chrome.tabs.onUpdated.addListener((id, change) => {
+  if (id === activeTab?.id && change.url) {
+    activeTab.url = change.url;
     renderAll();
   }
 });
 
 document.addEventListener('DOMContentLoaded', async () => {
-  const [tabs, cfgResp] = await Promise.all([
-    chrome.tabs.query({ active: true, currentWindow: true }),
-    sendBg({ action: 'getConfig' })
-  ]);
-  activeTab = tabs && tabs[0] ? tabs[0] : null;
-  if (cfgResp.status === 'ok' && cfgResp.config) {
-    currentConfig = cfgResp.config;
-  }
-  renderAll();
+  [activeTab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  await refreshConfig();
 });
