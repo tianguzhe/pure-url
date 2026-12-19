@@ -476,5 +476,5 @@ function refreshSource(trigger) {
 }
 
 chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === SOURCE_ALARM) refreshSource('alarm').catch(error => console.warn('规则Update failed', error));
+  if (alarm.name === SOURCE_ALARM) refreshSource('alarm').catch(error => console.warn('Rule update failed', error));
 });

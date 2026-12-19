@@ -589,38 +589,6 @@
     }
     .source-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 
-    /* PureURL refresh theme */
-    :root {
-      --bg: #effcf9; --surface: #ffffff; --surface-hover: #f1fffc;
-      --border: #cdeee8; --divider: #e4f5f1; --text-primary: #123b3b;
-      --text-secondary: #5d7d7b; --text-muted: #8ca7a4; --accent: #0cc9ba;
-      --accent-hover: #08aa9d; --accent-soft: rgba(12, 201, 186, .12);
-      --shadow-sm: 0 7px 24px rgba(13, 139, 127, .09);
-    }
-    body { background: radial-gradient(circle at 100% 0%, #d9fff9 0, #effcf9 42%, #f7fffd 100%); }
-    .container { max-width: 980px; gap: 20px; }
-    .topbar {
-      padding: 15px 18px; border-radius: 18px;
-      background: linear-gradient(135deg, #11cbd0 0%, #10c9b0 52%, #14d88d 100%);
-      box-shadow: 0 11px 28px rgba(10, 174, 158, .22);
-    }
-    .brand img { width: 46px; height: 46px; border-radius: 13px; box-shadow: 0 3px 10px rgba(0, 95, 90, .24); }
-    .brand h1, .brand p { color: #fff; }
-    .brand p { opacity: .86; }
-    .card { border-color: rgba(172, 227, 219, .75); border-radius: 17px; box-shadow: var(--shadow-sm); }
-    .card-head { padding: 15px 20px; background: linear-gradient(90deg, rgba(239,252,249,.75), rgba(255,255,255,0)); }
-    .card-body { padding: 18px 20px; }
-    .btn.primary { background: linear-gradient(135deg, #0ec9bd, #08b59e); box-shadow: 0 4px 10px rgba(11, 183, 160, .18); }
-    input[type="text"], textarea { border-radius: 10px; border-color: #cdeee8; background: #fbfffe; }
-    input[type="text"]:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-    .tag, .param-tag { border-radius: 999px; }
-    @media (prefers-color-scheme: dark) {
-      :root { --bg: #0b2526; --surface: #123536; --surface-hover: #164243; --border: #235b5a; --divider: #1d4a4b; --text-primary: #ebfffc; --text-secondary: #a3cfca; --text-muted: #70a39e; --accent: #35dfcf; }
-      body { background: radial-gradient(circle at 100% 0%, #174e4a, #0b2526 55%, #091f20); }
-      .card-head { background: rgba(18,53,54,.7); }
-      input[type="text"], textarea { background: #102f30; border-color: #286766; }
-    }
-
     /* Harmony pass */
     :root {
       --bg: #f5f8f8; --surface: #ffffff; --surface-hover: #f7fbfb;
