@@ -19,32 +19,32 @@
   function convert(data) {
     const providers = data?.providers;
     if (!providers || typeof providers !== 'object' || Array.isArray(providers)) {
-      throw new Error('请选择 ClearURLs 的 data.min.json 规则文件');
+      throw new Error('Choose a ClearURLs data.min.json rule file');
     }
     const entries = Object.entries(providers);
-    if (entries.length > 1000) throw new Error('规则源过大');
+    if (entries.length > 1000) throw new Error('Rule source is too large');
     const rules = [];
     const skipped = [];
     for (const [name, provider] of entries) {
       const skip = reason => skipped.push(name + ' · ' + reason);
       if (!Array.isArray(provider?.rules) || !provider.rules.length) {
-        skip('没有查询参数规则');
+        skip('No query parameter rules');
         continue;
       }
       if (provider.completeProvider || provider.forceRedirection ||
           ['exceptions', 'redirections'].some(k => provider[k] != null &&
             (!Array.isArray(provider[k]) || provider[k].length))) {
-        skip('含例外、拦截或重定向');
+        skip('Contains exceptions, blocks or redirects');
         continue;
       }
       const domains = parseDomains(provider.urlPattern);
       if (!domains.length) {
-        skip('域名或路径表达式不支持');
+        skip('Domain or path expression is not supported');
         continue;
       }
       const params = [...new Set(provider.rules.filter(p =>
         typeof p === 'string' && /^[a-z0-9_-]{1,128}$/i.test(p)))];
-      if (params.length < provider.rules.length) skip('已忽略复杂参数表达式或重复项');
+      if (params.length < provider.rules.length) skip('Complex or duplicate parameters were skipped');
       if (params.length) rules.push({ domains, params });
     }
     if (!rules.length) throw new Error('没有可转换的站点规则，原配置未改动');

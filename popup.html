@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>PureURL · 链接净化</title>
+  <title>PureURL · URL Cleaner</title>
   <style>
     :root {
       --bg: #f3f7f6;
@@ -71,7 +71,7 @@
       -webkit-font-smoothing: antialiased;
     }
 
-    /* 顶部栏 */
+    /* Header */
     .header {
       display: flex;
       align-items: center;
@@ -177,7 +177,7 @@
       transform: translateX(16px);
     }
 
-    /* 卡片公共样式 */
+    /* Card styles */
     .card {
       background-color: var(--surface);
       border: 1px solid var(--border);
@@ -186,7 +186,7 @@
       overflow: hidden;
     }
 
-    /* 当前站点与参数检查器 */
+    /* Current site and parameter inspector */
     .site-head {
       display: flex;
       align-items: center;
@@ -408,7 +408,7 @@
       cursor: not-allowed;
     }
 
-    /* 内置分站点规则网格 */
+    /* Built-in site rules grid */
     .presets-head {
       display: flex;
       align-items: center;
@@ -462,8 +462,11 @@
 
     .preset-item-left {
       display: flex;
+      flex: 1 1 auto;
       flex-direction: column;
+      align-items: flex-start;
       min-width: 0;
+      text-align: left;
     }
 
     .preset-name {
@@ -494,7 +497,7 @@
       box-shadow: 0 0 0 3px var(--accent-soft);
     }
 
-    /* 底部管理入口 */
+    /* Settings link */
     .options-btn {
       width: 100%;
       padding: 9px 12px;
@@ -637,11 +640,11 @@
         <img src="icons/icon48.png" alt="PureURL">
       </div>
       <span class="brand-title">PureURL</span>
-      <span class="rule-count-tag" id="rule-count-tag">0 条规则</span>
+      <span class="rule-count-tag" id="rule-count-tag">0 rules</span>
     </div>
 
-    <label class="toggle-wrap active" id="toggle-wrap" title="开启或暂停链接净化">
-      <span class="toggle-text" id="toggle-text">已启用</span>
+    <label class="toggle-wrap active" id="toggle-wrap" title="Enable or pause URL cleaning">
+      <span class="toggle-text" id="toggle-text">Enabled</span>
       <span class="switch">
         <input type="checkbox" id="master-toggle" checked>
         <span class="slider"></span>
@@ -652,30 +655,30 @@
   <section class="card" id="site-card">
     <div class="site-head">
       <div class="site-meta">
-        <span class="site-host" id="site-host">读取当前页面...</span>
-        <span class="site-status" id="site-status">正在检测</span>
+        <span class="site-host" id="site-host">Reading current page…</span>
+        <span class="site-status" id="site-status">Checking…</span>
       </div>
-      <button type="button" class="whitelist-btn" id="whitelist-btn" disabled>放行此站点</button>
+      <button type="button" class="whitelist-btn" id="whitelist-btn" disabled>Allow this site</button>
     </div>
 
     <div class="params-body" id="params-body">
       <div class="params-header">
-        <span class="params-title">当前 URL 参数</span>
-        <span class="params-hint" id="params-hint">点击参数加入本站点过滤</span>
+        <span class="params-title">Current URL parameters</span>
+        <span class="params-hint" id="params-hint">Click a parameter to add it to this site rule</span>
       </div>
       <div class="params-chips" id="params-chips"></div>
     </div>
 
     <div class="site-actions">
-      <button type="button" class="action-btn primary" id="clean-tab-btn" disabled>立即净化此页</button>
-      <button type="button" class="action-btn" id="copy-clean-btn" disabled>复制干净链接</button>
+      <button type="button" class="action-btn primary" id="clean-tab-btn" disabled>Clean this page</button>
+      <button type="button" class="action-btn" id="copy-clean-btn" disabled>Copy clean URL</button>
     </div>
   </section>
 
   <section class="card">
     <div class="presets-head">
-      <span class="presets-title">内置分站点规则</span>
-      <span class="presets-count" id="presets-count">0/0 已启用</span>
+      <span class="presets-title">Built-in site rules</span>
+      <span class="presets-count" id="presets-count">0/0 Enabled</span>
     </div>
     <div class="presets-grid" id="presets-grid"></div>
   </section>
@@ -685,7 +688,7 @@
       <circle cx="12" cy="12" r="3"/>
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
     </svg>
-    <span>自定义规则 · 白名单 · 链接测试</span>
+    <span>Custom rules · Allowlist · URL tester</span>
   </button>
 
   <script src="rules.js"></script>

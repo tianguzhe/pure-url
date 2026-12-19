@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="en">
 <head>
   <meta charset="utf-8">
-  <title>PureURL · 规则与白名单管理</title>
+  <title>PureURL · Rules & Allowlist</title>
   <style>
     :root {
       --bg: #f3f7f6;
@@ -298,7 +298,7 @@
       background-color: var(--danger-soft);
     }
 
-    /* 参数 Tag 编辑器（左上角圆形小 ×） */
+    /* Parameter tag editor */
     .param-tag-editor {
       display: flex;
       flex-direction: column;
@@ -400,7 +400,7 @@
       gap: 8px;
     }
 
-    /* 实时链接测试器 */
+    /* Live URL tester */
     .tester-result {
       padding: 12px 14px;
       border-radius: 10px;
@@ -467,7 +467,7 @@
       opacity: 1;
     }
 
-    /* 自定义规则列表 & 预设规则列表 */
+    /* Custom and preset rule lists */
     .rule-list {
       display: flex;
       flex-direction: column;
@@ -654,132 +654,132 @@
       <div class="brand">
         <img src="icons/icon48.png" alt="PureURL">
         <div>
-          <h1>PureURL · 规则与白名单管理</h1>
-          <p id="summary-subtitle">基于 Chrome declarativeNetRequest 网络层原生清理，按站点精确防误伤。</p>
+          <h1>PureURL · Rules & Allowlist</h1>
+          <p id="summary-subtitle">Native Chrome network cleaning with precise site matching.</p>
         </div>
       </div>
 
       <div class="topbar-actions">
-        <button type="button" class="btn" id="export-btn">导出配置</button>
-        <button type="button" class="btn" id="import-btn">导入配置</button>
+        <button type="button" class="btn" id="export-btn">Export</button>
+        <button type="button" class="btn" id="import-btn">Import</button>
         <input type="file" id="import-file" accept="application/json" style="display:none">
-        <button type="button" class="btn danger" id="reset-btn">恢复默认</button>
+        <button type="button" class="btn danger" id="reset-btn">Reset</button>
       </div>
     </header>
 
-    <!-- 实时链接净化测试器 -->
+    <!-- Live URL test -->
     <section class="card">
       <div class="card-head">
-        <h2>实时链接净化测试</h2>
-        <button type="button" class="btn sm" id="fill-sample-btn">填入 Google 搜索示例</button>
+        <h2>Live URL test</h2>
+        <button type="button" class="btn sm" id="fill-sample-btn">Use Google example</button>
       </div>
       <div class="card-body">
-        <input type="text" id="tester-input" placeholder="粘贴任意网址测试规则效果，例如 https://www.google.com/search?q=...&oq=...&gs_lcrp=...&sourceid=chrome">
+        <input type="text" id="tester-input" placeholder="Paste a URL to preview rules, e.g. https://www.google.com/search?q=...&oq=...&gs_lcrp=...&sourceid=chrome">
         <div class="tester-result" id="tester-result">
-          <div class="form-hint">输入或粘贴任意 http/https 链接，实时查看匹配规则与净化结果。</div>
+          <div class="form-hint">Paste an http/https URL to preview matching rules and the cleaned result.</div>
         </div>
       </div>
     </section>
 
     <section class="card">
       <div class="card-head">
-        <h2>ClearURLs 规则</h2>
+        <h2>ClearURLs rules</h2>
         <span class="card-head-sub" id="source-count"></span>
       </div>
       <div class="card-body">
-        <div class="form-hint">仅导入明确的站点和参数名。跳过复杂匹配、例外和重定向。从 rules2.clearurls.xyz 更新，保留自定义规则和白名单。手动导入文件或移除规则后暂停自动更新。</div>
+        <div class="form-hint">Imports explicit site and parameter rules from rules2.clearurls.xyz. Complex matches, exceptions and redirects are skipped.</div>
         <div class="source-actions">
-          <label class="btn"><input type="checkbox" id="source-auto">每天自动更新</label>
-          <button type="button" class="btn primary" id="source-refresh">立即更新</button>
-          <button type="button" class="btn" id="source-file-btn">选择规则文件</button>
+          <label class="btn"><input type="checkbox" id="source-auto">Auto-update daily</label>
+          <button type="button" class="btn primary" id="source-refresh">Update now</button>
+          <button type="button" class="btn" id="source-file-btn">Choose rules file</button>
           <input type="file" id="source-file" accept=".json,application/json" hidden>
-          <button type="button" class="btn danger" id="source-remove" hidden>移除 ClearURLs 规则</button>
+          <button type="button" class="btn danger" id="source-remove" hidden>Remove ClearURLs rules</button>
         </div>
         <div class="form-hint" id="source-status" role="status"></div>
         <details id="source-current" hidden>
-          <summary class="form-hint">查看已加载的域名和参数</summary>
+          <summary class="form-hint">View loaded domains and parameters</summary>
           <pre class="source-preview" id="source-list"></pre>
         </details>
         <div id="source-preview" hidden>
           <strong id="source-summary"></strong>
           <pre class="source-preview" id="source-details"></pre>
           <div class="source-actions">
-            <button type="button" class="btn primary" id="source-apply">应用预览中的规则</button>
-            <button type="button" class="btn" id="source-cancel">取消</button>
+            <button type="button" class="btn primary" id="source-apply">Apply preview</button>
+            <button type="button" class="btn" id="source-cancel">Cancel</button>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 自定义分站点规则 -->
+    <!-- Custom site rule -->
     <section class="card">
       <div class="card-head">
-        <h2>自定义分站点规则</h2>
-        <span class="card-head-sub">优先级高于内置预设，可按域名与路径精确限定</span>
+        <h2>Custom site rule</h2>
+        <span class="card-head-sub">Overrides built-in rules. Match by domain and path.</span>
       </div>
       <div class="card-body">
         <div class="form-grid">
           <div class="form-field">
-            <label class="form-label" for="rule-name">规则名称（可选）</label>
-            <input type="text" class="sans" id="rule-name" placeholder="例如：某站点去分享追踪">
+            <label class="form-label" for="rule-name">Rule name (optional)</label>
+            <input type="text" class="sans" id="rule-name" placeholder="e.g. Remove sharing trackers">
           </div>
           <div class="form-field">
-            <label class="form-label" for="rule-domains">匹配域名（逗号分隔，留空表示全站）</label>
-            <input type="text" id="rule-domains" placeholder="例如：example.com, sub.site.org">
+            <label class="form-label" for="rule-domains">Domains (comma-separated, blank means all sites)</label>
+            <input type="text" id="rule-domains" placeholder="e.g. example.com, sub.site.org">
           </div>
           <div class="form-field">
-            <label class="form-label" for="rule-path">路径特征（可选，防止误伤其他页面）</label>
-            <input type="text" id="rule-path" placeholder="例如：/search? 或 /status/">
+            <label class="form-label" for="rule-path">Path filter (optional)</label>
+            <input type="text" id="rule-path" placeholder="e.g. /search? or /status/">
           </div>
           <div class="form-field full">
             <div class="param-field-head">
               <div class="param-field-meta">
-                <label class="form-label" for="rule-param-input">要移除的参数名</label>
-                <span class="form-hint" id="param-count-hint">共 0 个参数</span>
+                <label class="form-label" for="rule-param-input">Parameters to remove</label>
+                <span class="form-hint" id="param-count-hint">0 parameters</span>
                 <span class="preset-match-pill" id="preset-match-pill"></span>
               </div>
               <div class="param-field-meta">
-                <button type="button" class="link-btn" id="import-preset-btn" style="display:none">重新带入内置参数</button>
-                <button type="button" class="link-btn muted" id="clear-params-btn" style="display:none">清空全部</button>
+                <button type="button" class="link-btn" id="import-preset-btn" style="display:none">Re-import built-in parameters</button>
+                <button type="button" class="link-btn muted" id="clear-params-btn" style="display:none">Clear all</button>
               </div>
             </div>
             <div class="param-tag-editor" id="param-tag-editor">
               <div class="param-tag-list" id="param-tag-list"></div>
               <div class="param-input-row">
-                <input type="text" id="rule-param-input" placeholder="输入参数名按回车/逗号添加（支持粘贴多个，如 gs_lp, newwindow）">
-                <button type="button" class="btn sm" id="add-param-btn" style="flex-shrink:0">+ 添加</button>
+                <input type="text" id="rule-param-input" placeholder="Type a parameter and press Enter or comma">
+                <button type="button" class="btn sm" id="add-param-btn" style="flex-shrink:0">+ Add</button>
               </div>
             </div>
           </div>
         </div>
         <div class="form-actions">
-          <button type="button" class="btn" id="cancel-edit-btn" style="display:none">取消编辑</button>
-          <button type="button" class="btn primary" id="save-rule-btn">添加规则</button>
+          <button type="button" class="btn" id="cancel-edit-btn" style="display:none">Cancel edit</button>
+          <button type="button" class="btn primary" id="save-rule-btn">Add rule</button>
         </div>
 
         <div class="rule-list" id="custom-rules-list"></div>
       </div>
     </section>
 
-    <!-- 域名白名单 -->
+    <!-- Allowlist -->
     <section class="card">
       <div class="card-head">
-        <h2>域名白名单（跳过净化）</h2>
-        <span class="card-head-sub">命中的域名及其子域名将不执行任何参数清理</span>
+        <h2>Allowlist (skip cleaning)</h2>
+        <span class="card-head-sub">Matching domains and subdomains are skipped</span>
       </div>
       <div class="card-body">
         <div class="inline-row">
-          <input type="text" id="whitelist-input" placeholder="输入域名或完整链接，例如 docs.google.com 或 https://sso.company.com">
-          <button type="button" class="btn primary" id="add-whitelist-btn" style="flex-shrink:0">添加白名单</button>
+          <input type="text" id="whitelist-input" placeholder="Enter a domain or full URL, such as docs.google.com">
+          <button type="button" class="btn primary" id="add-whitelist-btn" style="flex-shrink:0">Add to allowlist</button>
         </div>
         <div class="tag-list" id="whitelist-tags"></div>
       </div>
     </section>
 
-    <!-- 内置分站点预设规则详情 -->
+    <!-- Built-in rule details -->
     <section class="card">
       <div class="card-head">
-        <h2>内置分站点预设规则</h2>
+        <h2>Built-in site presets</h2>
         <span class="card-head-sub" id="preset-summary"></span>
       </div>
       <div class="card-body">

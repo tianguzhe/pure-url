@@ -56,7 +56,7 @@ async function applyBgMutation(message) {
     acceptConfig(resp);
   } else {
     renderAll();
-    showError(resp.error || '操作失败，请重试');
+    showError(resp.error || 'Action failed. Try again.');
   }
   return resp;
 }
@@ -80,26 +80,26 @@ function showError(message) {
 function renderHeader(config) {
   masterToggle.checked = config.enabled;
   toggleWrap.classList.toggle('active', config.enabled);
-  toggleText.textContent = config.enabled ? '已启用' : '已暂停';
-  ruleCountTag.textContent = outOfSync ? '规则未同步' : config.enabled ? `${activeRuleCount} 条规则` : '已暂停';
+  toggleText.textContent = config.enabled ? 'Enabled' : 'Paused';
+  ruleCountTag.textContent = outOfSync ? 'Rules out of sync' : config.enabled ? `${activeRuleCount} rules` : 'Paused';
 }
 
 function renderUnsupportedSite() {
   lastCleanResult = null;
-  siteHostEl.textContent = '非普通网页';
-  siteStatusEl.textContent = '仅支持 http / https 页面';
+  siteHostEl.textContent = 'Unsupported page';
+  siteStatusEl.textContent = 'Only http/https pages are supported';
   siteStatusEl.className = 'site-status';
   whitelistBtn.disabled = true;
-  whitelistBtn.textContent = '放行此站点';
+  whitelistBtn.textContent = 'Allow this site';
   whitelistBtn.classList.remove('is-whitelisted');
   paramsHintEl.textContent = '';
   cleanTabBtn.disabled = true;
-  cleanTabBtn.textContent = '立即净化此页';
+  cleanTabBtn.textContent = 'Clean this page';
   copyCleanBtn.disabled = true;
 
   const note = document.createElement('div');
   note.className = 'params-clean-note';
-  note.textContent = '打开任意网页即可查看并一键屏蔽其追踪参数。';
+  note.textContent = 'Open a webpage to inspect and remove tracking parameters.';
   paramsChipsEl.appendChild(note);
 }
 
@@ -112,13 +112,13 @@ function renderParamChips(urlObj, hostname, customSiteParams, removedMap) {
     note.innerHTML =
       '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
     const text = document.createElement('span');
-    text.textContent = '当前链接很干净，无多余查询参数';
+    text.textContent = 'This URL is already clean';
     note.appendChild(text);
     paramsChipsEl.appendChild(note);
     return;
   }
 
-  paramsHintEl.textContent = '点击参数可加入/移出本站规则';
+  paramsHintEl.textContent = 'Click a parameter to add or remove it from this site rule';
   for (const [key, val] of allParams) {
     const chip = document.createElement('button');
     chip.type = 'button';
@@ -131,13 +131,13 @@ function renderParamChips(urlObj, hostname, customSiteParams, removedMap) {
     if (isCustom) {
       chip.classList.add('matched-custom');
       prefix = '×';
-      chip.title = `${key}=${val}\n已加入 ${hostname} 自定义过滤，点击取消`;
+      chip.title = `${key}=${val}\nAdded to ${hostname} rule. Click to remove.`;
     } else if (matchedRule) {
       chip.classList.add('matched-preset');
       prefix = '✓';
-      chip.title = `${key}=${val}\n命中规则：${matchedRule}（点击可添加至本站自定义规则）`;
+      chip.title = `${key}=${val}\nMatched ${matchedRule}. Click to add to this site rule.`;
     } else {
-      chip.title = `${key}=${val}\n点击将 "${key}" 加入 ${hostname} 过滤规则`;
+      chip.title = `${key}=${val}\nClick to add "${key}" to the ${hostname} rule`;
     }
 
     const keySpan = document.createElement('span');
@@ -180,20 +180,20 @@ function renderSiteSection(config, tab) {
 
   const parent = config.whitelistDomains.find(d => d !== hostname && domainMatches(hostname, d));
   whitelistBtn.disabled = false;
-  whitelistBtn.textContent = parent ? '管理白名单' : whitelisted ? '移出白名单' : '放行此站点';
+  whitelistBtn.textContent = parent ? 'Manage allowlist' : whitelisted ? 'Remove from allowlist' : 'Allow this site';
   whitelistBtn.classList.toggle('is-whitelisted', whitelisted);
 
   if (whitelisted) {
-    siteStatusEl.textContent = parent ? `由 ${parent} 白名单放行` : '当前站点在白名单中（跳过自动净化）';
+    siteStatusEl.textContent = parent ? `Allowed by ${parent} allowlist` : 'This site is allowlisted';
     siteStatusEl.className = 'site-status whitelisted';
   } else if (!config.enabled) {
-    siteStatusEl.textContent = '全局净化已暂停';
+    siteStatusEl.textContent = 'URL cleaning is paused';
     siteStatusEl.className = 'site-status';
   } else if (res.changed) {
-    siteStatusEl.textContent = `检测到 ${res.removedParams.length} 个可清理参数`;
+    siteStatusEl.textContent = `${res.removedParams.length} tracking parameters found`;
     siteStatusEl.className = 'site-status protected';
   } else {
-    siteStatusEl.textContent = '受保护 · 自动拦截追踪参数';
+    siteStatusEl.textContent = 'Protected · tracking blocked';
     siteStatusEl.className = 'site-status protected';
   }
 
@@ -203,13 +203,13 @@ function renderSiteSection(config, tab) {
 
   const canClean = forcePreview.ok && forcePreview.changed;
   cleanTabBtn.disabled = !canClean;
-  cleanTabBtn.textContent = canClean ? `立即净化 (-${forcePreview.removedParams.length})` : '当前页已干净';
+  cleanTabBtn.textContent = canClean ? `Clean now (-${forcePreview.removedParams.length})` : 'Page is clean';
   copyCleanBtn.disabled = false;
 }
 
 function renderPresets(config) {
   const disabledSet = new Set(config.disabledPresets);
-  presetsCountEl.textContent = `${PRESET_GROUPS.length - disabledSet.size}/${PRESET_GROUPS.length} 已启用`;
+  presetsCountEl.textContent = `${PRESET_GROUPS.length - disabledSet.size}/${PRESET_GROUPS.length} Enabled`;
   presetsGridEl.innerHTML = '';
 
   for (const group of PRESET_GROUPS) {
@@ -228,7 +228,7 @@ function renderPresets(config) {
 
     const subEl = document.createElement('span');
     subEl.className = 'preset-sub';
-    subEl.textContent = `${group.badge} · ${getPresetParamCount(group)} 参`;
+    subEl.textContent = `${group.badge} · ${getPresetParamCount(group)} params`;
 
     left.append(nameEl, subEl);
 
@@ -248,7 +248,7 @@ function renderAll() {
   renderHeader(currentConfig);
   renderSiteSection(currentConfig, activeTab);
   renderPresets(currentConfig);
-  if (outOfSync) showError('网络规则未同步，请重新加载扩展');
+  if (outOfSync) showError('Rules are out of sync. Reload the extension.');
 }
 
 masterToggle.addEventListener('change', () => {
@@ -272,7 +272,7 @@ cleanTabBtn.addEventListener('click', async () => {
     tabId: activeTab.id,
     url: activeTab.url
   });
-  if (resp.status !== 'ok') showError(resp.error || '净化失败');
+  if (resp.status !== 'ok') showError(resp.error || 'Cleaning failed');
   if (resp.status === 'ok' && resp.changed && resp.cleanedUrl) {
     activeTab = { ...activeTab, url: resp.cleanedUrl };
     renderAll();
@@ -286,14 +286,14 @@ copyCleanBtn.addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText(text);
     copyCleanBtn.classList.add('copied');
-    copyCleanBtn.textContent = preview.changed ? `已复制 (-${preview.removedParams.length}) ✓` : '已复制 ✓';
+    copyCleanBtn.textContent = preview.changed ? `Copied (-${preview.removedParams.length}) ✓` : 'Copied ✓';
     clearTimeout(copyTimer);
     copyTimer = setTimeout(() => {
       copyCleanBtn.classList.remove('copied');
-      copyCleanBtn.textContent = '复制干净链接';
+      copyCleanBtn.textContent = 'Copy clean URL';
     }, 1500);
   } catch (_) {
-    copyCleanBtn.textContent = '复制失败';
+    copyCleanBtn.textContent = 'Copy failed';
   }
 });
 
@@ -310,7 +310,7 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 async function refreshConfig() {
   const resp = await sendBg({ action: 'getConfig' });
   if (resp.status === 'ok') acceptConfig(resp);
-  else showError(resp.error || '读取配置失败');
+  else showError(resp.error || 'Failed to load configuration');
 }
 
 chrome.tabs.onUpdated.addListener((id, change) => {

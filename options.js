@@ -96,7 +96,7 @@ async function saveFullConfig(nextConfig, toastMsg) {
     return true;
   } else {
     await refreshConfig();
-    showToast(`保存失败：${resp.error || '请检查规则格式'}`);
+    showToast(`Save failed: ${resp.error || 'check the rule format'}`);
   }
 }
 
@@ -129,16 +129,16 @@ function renderParamTags() {
   const matched = findMatchingSitePresets(domains, pathFilter);
   const presetParamSet = new Set(matched.flatMap((m) => m.params));
 
-  paramCountHint.textContent = `共 ${draft.params.length} 个参数`;
+  paramCountHint.textContent = `${draft.params.length} parameters`;
   clearParamsBtn.style.display = draft.params.length > 0 ? 'inline-flex' : 'none';
 
   const hasOverrides = draft.overridePresetIds.some((id) => matched.some((m) => m.id === id));
   if (matched.length > 0) {
     const names = matched.map((m) => m.name).join(' / ');
-    presetMatchPill.textContent = hasOverrides ? `已带入内置：${names}` : `匹配内置：${names}`;
+    presetMatchPill.textContent = hasOverrides ? `Imported: ${names}` : `Matches: ${names}`;
     presetMatchPill.classList.add('visible');
     importPresetBtn.style.display = 'inline-flex';
-    importPresetBtn.textContent = hasOverrides ? '重新带入内置参数' : '带入内置参数';
+    importPresetBtn.textContent = hasOverrides ? 'Re-import built-in parameters' : 'Import built-in parameters';
   } else {
     presetMatchPill.textContent = '';
     presetMatchPill.classList.remove('visible');
@@ -149,7 +149,7 @@ function renderParamTags() {
   if (draft.params.length === 0) {
     const empty = document.createElement('span');
     empty.className = 'param-empty-hint';
-    empty.textContent = '暂无参数，请在下方输入参数名添加（或先填写域名自动带入内置规则）';
+    empty.textContent = 'No parameters yet. Add one below or enter a domain to match built-in rules.';
     paramTagList.appendChild(empty);
     return;
   }
@@ -159,15 +159,15 @@ function renderParamTags() {
     const tag = document.createElement('span');
     tag.className = `param-tag${isFromPreset ? ' from-preset' : ''}`;
     tag.title = isFromPreset
-      ? `内置预设参数：${param}（点击左上角 × 可从本站点移除）`
-      : `自定义参数：${param}（点击左上角 × 删除）`;
+      ? `Built-in parameter: ${param}. Click × to remove it from this site.`
+      : `Custom parameter: ${param}. Click × to delete it.`;
 
     const removeBtn = createButton('×', 'param-tag-remove', () => {
       draft.params = draft.params.filter((p) => p !== param);
       renderParamTags();
     });
-    removeBtn.setAttribute('aria-label', `删除参数 ${param}`);
-    removeBtn.title = `删除 ${param}`;
+    removeBtn.setAttribute('aria-label', `Delete parameter ${param}`);
+    removeBtn.title = `Delete ${param}`;
 
     const label = document.createElement('span');
     label.textContent = param;
@@ -223,8 +223,8 @@ function importMatchedPresetsIntoDraft({ silent = false, fillPathIfEmpty = true 
     const added = draft.params.length - beforeLen;
     showToast(
       added > 0
-        ? `已带入「${names}」内置参数（+${added}），可点击标签左上角 × 删减`
-        : `「${names}」内置参数已在列表中`
+        ? `Imported built-in parameters from ${names} (+${added}). Click × to remove any.`
+        : `Built-in parameters from ${names} are already listed`
     );
   }
   return presetParams.length;
@@ -240,7 +240,7 @@ function resetRuleForm() {
   ruleDomainsInput.value = '';
   rulePathInput.value = '';
   ruleParamInput.value = '';
-  saveRuleBtn.textContent = '添加规则';
+  saveRuleBtn.textContent = 'Add rule';
   cancelEditBtn.style.display = 'none';
   renderParamTags();
 }
@@ -255,17 +255,17 @@ function openRuleForEdit(rule) {
   ruleDomainsInput.value = rule.domains.join(', ');
   rulePathInput.value = rule.pathFilter;
   ruleParamInput.value = '';
-  saveRuleBtn.textContent = '保存修改';
+  saveRuleBtn.textContent = 'Save changes';
   cancelEditBtn.style.display = 'inline-flex';
 
-  // 首次编辑命中内置预设的自定义规则时，自动带入对应内置参数
+  // Import matching built-in parameters when editing a custom rule for the first time
   if (!draft.presetImported) {
     const importedCount = importMatchedPresetsIntoDraft({ silent: true, fillPathIfEmpty: true });
     if (importedCount > 0) {
       const names = getMatchedActivePresets(rule.domains, rulePathInput.value)
         .map((m) => m.name)
         .join('、');
-      showToast(`首次编辑已自动带入「${names}」内置参数，点击标签左上角 × 即可删减`);
+      showToast(`Imported built-in parameters from ${names}. Click × to remove any.`);
     }
   }
 
@@ -278,10 +278,10 @@ function openRuleForEdit(rule) {
 
 function renderSummary() {
   const dnrCount = activeRuleCount;
-  const statusText = outOfSync ? '网络规则未同步，请重新加载扩展' : currentConfig.enabled
-    ? `已启用 · 当前生效 ${dnrCount} 条网络层规则`
-    : '当前已暂停净化';
-  summarySubtitle.textContent = `${statusText} · ${currentConfig.customRules.length} 条自定义规则 · ${currentConfig.whitelistDomains.length} 个白名单域名`;
+  const statusText = outOfSync ? 'Rules are out of sync. Reload the extension.' : currentConfig.enabled
+    ? `Enabled · ${dnrCount} active network rules`
+    : 'URL cleaning is paused';
+  summarySubtitle.textContent = `${statusText} · ${currentConfig.customRules.length} custom rules · ${currentConfig.whitelistDomains.length} allowlisted domains`;
 }
 
 function renderTester() {
@@ -291,7 +291,7 @@ function renderTester() {
   if (!raw) {
     const hint = document.createElement('div');
     hint.className = 'form-hint';
-    hint.textContent = '输入或粘贴任意 http/https 链接，实时查看匹配规则与净化结果。';
+    hint.textContent = 'Paste an http/https URL to preview matching rules and the cleaned result.';
     testerResult.appendChild(hint);
     return;
   }
@@ -311,17 +311,17 @@ function renderTester() {
   const statusSpan = document.createElement('span');
   statusSpan.className = 'form-label';
   if (res.whitelisted) {
-    statusSpan.textContent = `域名 ${res.hostname} 位于白名单中（不会修改链接）`;
+    statusSpan.textContent = `${res.hostname} is allowlisted. URLs are unchanged.`;
   } else if (res.changed) {
-    statusSpan.textContent = `净化完成：移除 ${res.removedParams.length} 个参数（命中：${res.matchedRules.join('、')}）`;
+    statusSpan.textContent = `Cleaned: removed ${res.removedParams.length} parameters (${res.matchedRules.join(', ')})`;
   } else {
-    statusSpan.textContent = '无需修改：未检测到可清理追踪参数';
+    statusSpan.textContent = 'No changes needed. No tracking parameters found';
   }
 
-  const copyBtn = createButton('复制结果', 'btn sm', async () => {
+  const copyBtn = createButton('Copy result', 'btn sm', async () => {
     try {
       await navigator.clipboard.writeText(res.cleanedUrl);
-      showToast('已复制净化后的链接');
+      showToast('Clean URL copied');
     } catch (_) {}
   });
 
@@ -340,7 +340,7 @@ function renderTester() {
     for (const p of res.removedParams) {
       const t = document.createElement('span');
       t.className = 'tag removed';
-      t.title = `命中规则：${p.ruleName}`;
+      t.title = `Matched rule: ${p.ruleName}`;
       t.textContent = `− ${p.key}`;
       tags.appendChild(t);
     }
@@ -348,7 +348,7 @@ function renderTester() {
     for (const p of res.keptParams) {
       const t = document.createElement('span');
       t.className = 'tag kept';
-      t.title = `保留参数：${p.key}=${p.value}`;
+      t.title = `Kept parameter: ${p.key}=${p.value}`;
       t.textContent = `✓ ${p.key}`;
       tags.appendChild(t);
     }
@@ -362,7 +362,7 @@ function renderCustomRules() {
   if (currentConfig.customRules.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = '暂无自定义规则。你可以在上方添加，或在弹窗中点击当前网页参数一键创建。';
+    empty.textContent = 'No custom rules yet. Add one above or create one from the popup.';
     customRulesList.appendChild(empty);
     return;
   }
@@ -383,34 +383,34 @@ function renderCustomRules() {
 
     titleLine.append(
       nameEl,
-      createBadge(rule.domains.length > 0 ? rule.domains.join(', ') : '全站')
+      createBadge(rule.domains.length > 0 ? rule.domains.join(', ') : 'All sites')
     );
-    if (rule.pathFilter) titleLine.appendChild(createBadge(`路径: ${rule.pathFilter}`));
+    if (rule.pathFilter) titleLine.appendChild(createBadge(`Path: ${rule.pathFilter}`));
     if (rule.overridePresetIds && rule.overridePresetIds.length > 0) {
-      titleLine.appendChild(createBadge('已接管内置规则'));
+      titleLine.appendChild(createBadge('Overrides built-in rules'));
     }
 
     const paramsEl = document.createElement('div');
     paramsEl.className = 'rule-params';
-    paramsEl.textContent = `移除参数 (${rule.params.length}): ${rule.params.join(', ')}`;
+    paramsEl.textContent = `Remove parameters (${rule.params.length}): ${rule.params.join(', ')}`;
 
     info.append(titleLine, paramsEl);
 
     const controls = document.createElement('div');
     controls.className = 'rule-controls';
     controls.append(
-      createButton(rule.enabled ? '暂停' : '启用', 'btn sm', () => {
+      createButton(rule.enabled ? 'Pause' : 'Enable', 'btn sm', () => {
         const next = structuredClone(currentConfig);
         const target = next.customRules.find((r) => r.id === rule.id);
         if (target) target.enabled = !target.enabled;
-        saveFullConfig(next, target && target.enabled ? '已启用规则' : '已暂停规则');
+        saveFullConfig(next, target && target.enabled ? 'Enabled rule' : 'Paused rule');
       }),
-      createButton('编辑', 'btn sm', () => openRuleForEdit(rule)),
-      createButton('删除', 'btn sm danger', () => {
+      createButton('Edit', 'btn sm', () => openRuleForEdit(rule)),
+      createButton('Delete', 'btn sm danger', () => {
         const next = structuredClone(currentConfig);
         next.customRules = next.customRules.filter((r) => r.id !== rule.id);
         if (draft.editingRuleId === rule.id) resetRuleForm();
-        saveFullConfig(next, '已删除自定义规则');
+        saveFullConfig(next, 'Custom rule deleted');
       })
     );
 
@@ -424,7 +424,7 @@ function renderWhitelist() {
   if (currentConfig.whitelistDomains.length === 0) {
     const empty = document.createElement('div');
     empty.className = 'empty-state';
-    empty.textContent = '暂无白名单域名。遇到容易误伤的网站可在此或弹窗中一键放行。';
+    empty.textContent = 'No allowlisted domains yet. Add one here or from the popup.';
     whitelistTags.appendChild(empty);
     return;
   }
@@ -437,9 +437,9 @@ function renderWhitelist() {
     const removeBtn = createButton('×', '', () => {
       const next = structuredClone(currentConfig);
       next.whitelistDomains = next.whitelistDomains.filter((d) => d !== domain);
-      saveFullConfig(next, `已将 ${domain} 移出白名单`);
+      saveFullConfig(next, `${domain} removed from allowlist`);
     });
-    removeBtn.title = `移出 ${domain}`;
+    removeBtn.title = `Remove ${domain}`;
 
     tag.appendChild(removeBtn);
     whitelistTags.appendChild(tag);
@@ -448,7 +448,7 @@ function renderWhitelist() {
 
 function renderPresets() {
   const disabledSet = new Set(currentConfig.disabledPresets);
-  presetSummary.textContent = `${PRESET_GROUPS.length - disabledSet.size}/${PRESET_GROUPS.length} 组已启用`;
+  presetSummary.textContent = `${PRESET_GROUPS.length - disabledSet.size}/${PRESET_GROUPS.length} groups enabled`;
   presetRulesList.innerHTML = '';
 
   for (const group of PRESET_GROUPS) {
@@ -465,7 +465,7 @@ function renderPresets() {
     const nameEl = document.createElement('span');
     nameEl.className = 'rule-name';
     nameEl.textContent = group.name;
-    titleLine.append(nameEl, createBadge(`${group.badge} · ${getPresetParamCount(group)} 个参数`));
+    titleLine.append(nameEl, createBadge(`${group.badge} · ${getPresetParamCount(group)} params`));
 
     const metaEl = document.createElement('div');
     metaEl.className = 'rule-meta';
@@ -473,8 +473,8 @@ function renderPresets() {
 
     const detailLines = group.entries.map((entry) => {
       const scope = entry.domains.length > 0
-        ? `${entry.domains.slice(0, 4).join(', ')}${entry.domains.length > 4 ? ` 等 ${entry.domains.length} 个域名` : ''}`
-        : '全站';
+        ? `${entry.domains.slice(0, 4).join(', ')}${entry.domains.length > 4 ? ` and ${entry.domains.length} more` : ''}`
+        : 'All sites';
       const pathPart = entry.pathFilter ? ` [${entry.pathFilter}]` : '';
       return `${scope}${pathPart}: ${entry.params.join(', ')}`;
     });
@@ -490,7 +490,7 @@ function renderPresets() {
 
     if (!group.isGlobal && group.entries.length === 1) {
       controls.appendChild(
-        createButton('自定义编辑', 'btn sm', () => {
+        createButton('Customize', 'btn sm', () => {
           const existing = currentConfig.customRules.find(
             (r) => Array.isArray(r.overridePresetIds) && r.overridePresetIds.includes(group.id)
           );
@@ -504,26 +504,26 @@ function renderPresets() {
           draft.overridePresetIds = [group.id];
           draft.presetImported = true;
 
-          ruleNameInput.value = `${group.name}（自定义）`;
+          ruleNameInput.value = `${group.name} (custom)`;
           ruleDomainsInput.value = entry.domains.join(', ');
           rulePathInput.value = entry.pathFilter || '';
           ruleParamInput.value = '';
-          saveRuleBtn.textContent = '保存为自定义规则';
+          saveRuleBtn.textContent = 'Save as custom rule';
           cancelEditBtn.style.display = 'inline-flex';
           renderParamTags();
-          showToast(`已带入「${group.name}」全部参数，点击标签左上角 × 即可自由删减`);
+          showToast(`Imported all ${group.name} parameters. Click × to remove any.`);
           window.scrollTo({ top: 0, behavior: 'smooth' });
         })
       );
     }
 
     controls.appendChild(
-      createButton(isActive ? '关闭' : '启用', `btn sm${isActive ? '' : ' primary'}`, async () => {
+      createButton(isActive ? 'Disable' : 'Enable', `btn sm${isActive ? '' : ' primary'}`, async () => {
         const resp = await sendBg({ action: 'togglePreset', presetId: group.id, enabled: !isActive });
         if (resp.status === 'ok' && resp.config) {
           acceptConfig(resp);
-          showToast(`${group.name} 已${!isActive ? '启用' : '关闭'}`);
-        } else showToast(resp.error || '操作失败');
+          showToast(`${group.name} ${!isActive ? 'enabled' : 'disabled'}`);
+        } else showToast(resp.error || 'Action failed');
       })
     );
 
@@ -534,7 +534,7 @@ function renderPresets() {
 
 function renderAll() {
   const count = currentConfig.clearUrls.length;
-  document.getElementById('source-count').textContent = count ? `已加载 ${count} 条站点规则` : '未加载';
+  document.getElementById('source-count').textContent = count ? `${count} site rules loaded` : 'Not loaded';
   document.getElementById('source-current').hidden = count === 0;
   document.getElementById('source-list').textContent = describeSource(currentConfig.clearUrls).join('\n');
   sourceRemove.hidden = count === 0;
@@ -577,7 +577,7 @@ ruleParamInput.addEventListener('paste', (e) => {
 ruleDomainsInput.addEventListener('input', renderParamTags);
 rulePathInput.addEventListener('input', renderParamTags);
 
-// 新建规则时输入域名失焦且尚未添加参数 -> 自动带入匹配内置规则参数
+// Import matching built-in parameters when a new rule domain loses focus
 ruleDomainsInput.addEventListener('blur', () => {
   if (draft.editingRuleId) return;
   const domainKey = normalizeDomainList(ruleDomainsInput.value).sort().join(',');
@@ -608,7 +608,7 @@ saveRuleBtn.addEventListener('click', async () => {
   commitParamInput();
 
   if (draft.params.length === 0) {
-    showToast('请至少添加一个要移除的参数');
+    showToast('Add at least one parameter to remove');
     ruleParamInput.focus();
     return;
   }
@@ -622,10 +622,10 @@ saveRuleBtn.addEventListener('click', async () => {
     return;
   }
   const pathFilter = normalizePathFilter(rulePathInput.value);
-  const name = ruleNameInput.value.trim() || (domains.length > 0 ? domains.join(', ') : '自定义全局规则');
+  const name = ruleNameInput.value.trim() || (domains.length > 0 ? domains.join(', ') : 'Custom global rule');
   const params = [...draft.params];
 
-  // 仅保留确实与最终域名/路径匹配的覆写预设 ID，避免改域名后残留过期覆写
+  // Keep only overrides that still match the final domain and path
   const validMatchedIds = new Set(findMatchingSitePresets(domains, pathFilter).map((m) => m.id));
   const overridePresetIds = draft.overridePresetIds.filter((id) => validMatchedIds.has(id));
   const presetImported = Boolean(draft.presetImported || overridePresetIds.length > 0);
@@ -634,11 +634,11 @@ saveRuleBtn.addEventListener('click', async () => {
   if (draft.editingRuleId) {
     const target = next.customRules.find((r) => r.id === draft.editingRuleId);
     if (!target) {
-      showToast('这条规则已被删除，请重新添加');
+      showToast('This rule was deleted. Add it again.');
       return;
     }
     Object.assign(target, { name, domains, pathFilter, params, overridePresetIds, presetImported });
-    if (await saveFullConfig(next, '规则已更新')) resetRuleForm();
+    if (await saveFullConfig(next, 'Rule updated')) resetRuleForm();
     return;
   }
 
@@ -656,8 +656,8 @@ saveRuleBtn.addEventListener('click', async () => {
     if (await saveFullConfig(
       next,
       addedCount > 0
-        ? `已追加 ${addedCount} 个参数到「${existing.name}」（共 ${existing.params.length} 个）`
-        : `参数已存在于「${existing.name}」中`
+        ? `Added ${addedCount} parameters to ${existing.name} (${existing.params.length} total)`
+        : `Parameter already exists in ${existing.name}`
     )) resetRuleForm();
     return;
   }
@@ -672,7 +672,7 @@ saveRuleBtn.addEventListener('click', async () => {
     overridePresetIds,
     presetImported
   });
-  if (await saveFullConfig(next, '已添加自定义规则')) resetRuleForm();
+  if (await saveFullConfig(next, 'Custom rule added')) resetRuleForm();
 });
 
 cancelEditBtn.addEventListener('click', resetRuleForm);
@@ -680,19 +680,19 @@ cancelEditBtn.addEventListener('click', resetRuleForm);
 function handleAddWhitelist() {
   const domain = normalizeDomain(whitelistInput.value);
   if (!domain) {
-    showToast('请输入有效域名，例如 docs.google.com');
+    showToast('Enter a valid domain, such as docs.google.com');
     whitelistInput.focus();
     return;
   }
   if (currentConfig.whitelistDomains.includes(domain)) {
-    showToast(`${domain} 已在白名单中`);
+    showToast(`${domain} is already allowlisted`);
     whitelistInput.value = '';
     return;
   }
   const next = structuredClone(currentConfig);
   next.whitelistDomains.push(domain);
   whitelistInput.value = '';
-  saveFullConfig(next, `已将 ${domain} 加入白名单`);
+  saveFullConfig(next, `${domain} added to allowlist`);
 }
 
 addWhitelistBtn.addEventListener('click', handleAddWhitelist);
@@ -708,7 +708,7 @@ exportBtn.addEventListener('click', () => {
   a.download = 'pure-url-config.json';
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
-  showToast('已导出配置文件');
+  showToast('Configuration exported');
 });
 
 importBtn.addEventListener('click', () => importFile.click());
@@ -720,22 +720,22 @@ importFile.addEventListener('change', async () => {
     const parsed = JSON.parse(await file.text());
     if (!Array.isArray(parsed?.customRules) && !Array.isArray(parsed?.whitelistDomains) &&
         !Array.isArray(parsed?.disabledPresets) && typeof parsed?.enabled !== 'boolean') {
-      throw new Error('请选择 PureURL 导出的配置文件');
+      throw new Error('Choose a configuration exported by PureURL');
     }
     if (parsed.customRules?.some(rule => rule?.domains === undefined)) {
-      throw new Error('自定义规则缺少 domains，若需全站匹配请明确填写空数组');
+      throw new Error('Custom rules need domains. Use an empty array for all sites.');
     }
     await saveFullConfig(normalizeConfig({
       clearUrls: currentConfig.clearUrls, autoUpdate: currentConfig.autoUpdate, ...parsed
-    }), '配置已导入并生效');
+    }), 'Configuration imported');
   } catch (error) {
-    showToast('导入失败：' + error.message);
+    showToast('Import failed:' + error.message);
   }
 });
 
 resetBtn.addEventListener('click', () => {
   resetRuleForm();
-  saveFullConfig(structuredClone(DEFAULT_CONFIG), '已恢复默认配置');
+  saveFullConfig(structuredClone(DEFAULT_CONFIG), 'Default configuration restored');
 });
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
@@ -747,12 +747,12 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 async function refreshConfig() {
   const resp = await sendBg({ action: 'getConfig' });
   if (resp.status === 'ok') acceptConfig(resp);
-  else showToast(resp.error || '读取配置失败');
+  else showToast(resp.error || 'Failed to load configuration');
 }
 
 document.addEventListener('DOMContentLoaded', refreshConfig);
 
-// ClearURLs 只替换自己的规则集，导入前展示完整的域名和参数清单。
+// ClearURLs rules are replaced as a separate source and previewed before import.
 const sourceFile = document.getElementById('source-file');
 const sourcePreview = document.getElementById('source-preview');
 const sourceRemove = document.getElementById('source-remove');
@@ -771,10 +771,10 @@ function previewSource(data) {
   const { rules, skipped } = ClearUrlsImport.convert(data);
   const count = rules.reduce((n, rule) => n + rule.params.length, 0);
   document.getElementById('source-summary').textContent =
-    `待应用 ${rules.length} 条站点规则，共 ${count} 个参数项`;
+    `${rules.length} site rules ready, ${count} parameters total`;
   document.getElementById('source-details').textContent = [
     ...describeSource(rules),
-    '', '跳过或部分转换', ...skipped
+    '', 'Skipped or partially converted', ...skipped
   ].join('\n');
   pendingSource = rules;
   sourcePreview.hidden = false;
@@ -787,20 +787,20 @@ sourceFile.addEventListener('change', async () => {
   if (!file) return;
   cancelSource();
   try {
-    if (file.size > 2 * 1024 * 1024) throw new Error('规则文件超过 2 MB');
+    if (file.size > 2 * 1024 * 1024) throw new Error('Rule file exceeds 2 MB');
     previewSource(JSON.parse(await file.text()));
   } catch (error) {
-    showToast('读取失败：' + error.message);
+    showToast('Read failed:' + error.message);
   }
 });
 
 document.getElementById('source-cancel').addEventListener('click', cancelSource);
 document.getElementById('source-apply').addEventListener('click', async () => {
   if (!pendingSource) return;
-  if (await saveFullConfig({ ...currentConfig, autoUpdate: false, clearUrls: pendingSource }, 'ClearURLs 规则已应用')) cancelSource();
+  if (await saveFullConfig({ ...currentConfig, autoUpdate: false, clearUrls: pendingSource }, 'ClearURLs rules applied')) cancelSource();
 });
 sourceRemove.addEventListener('click', async () => {
-  if (await saveFullConfig({ ...currentConfig, autoUpdate: false, clearUrls: [] }, 'ClearURLs 规则已移除')) cancelSource();
+  if (await saveFullConfig({ ...currentConfig, autoUpdate: false, clearUrls: [] }, 'ClearURLs rules removed')) cancelSource();
 });
 
 const sourceAuto = document.getElementById('source-auto');
@@ -808,25 +808,25 @@ const sourceRefresh = document.getElementById('source-refresh');
 
 async function renderSourceStatus() {
   const { clearUrlsStatus: status } = await chrome.storage.local.get('clearUrlsStatus');
-  const last = status?.successAt ? '上次官方同步成功于 ' + new Date(status.successAt).toLocaleString() : '尚未同步官方规则';
+  const last = status?.successAt ? 'Last official sync: ' + new Date(status.successAt).toLocaleString() : 'Official rules not synced yet';
   document.getElementById('source-status').textContent =
-    status?.error ? last + ' · 更新失败，保留原规则。' + status.error : last;
+    status?.error ? last + ' · Update failed. Existing rules kept.' + status.error : last;
 }
 
 sourceAuto.addEventListener('change', async () => {
   const autoUpdate = sourceAuto.checked;
-  if (await saveFullConfig({ ...currentConfig, autoUpdate }, autoUpdate ? '已开启自动更新' : '已暂停自动更新')) {
+  if (await saveFullConfig({ ...currentConfig, autoUpdate }, autoUpdate ? 'Auto-update enabled' : 'Auto-update paused')) {
     if (autoUpdate) sourceRefresh.click();
   }
 });
 
 sourceRefresh.addEventListener('click', async () => {
   sourceRefresh.disabled = true;
-  sourceRefresh.textContent = '正在更新…';
+  sourceRefresh.textContent = 'Updating…';
   const resp = await sendBg({ action: 'refreshSource' });
   sourceRefresh.disabled = false;
-  sourceRefresh.textContent = '立即更新';
-  showToast(resp.status === 'ok' ? '已同步官方规则' : resp.error || '更新失败');
+  sourceRefresh.textContent = 'Update now';
+  showToast(resp.status === 'ok' ? 'Official rules synced' : resp.error || 'Update failed');
   await renderSourceStatus();
 });
 

@@ -2,10 +2,10 @@
   const PRESET_GROUPS = [
     {
       id: 'global_utm',
-      name: '通用广告追踪',
-      badge: '全站',
-      description: '行业通用广告与营销归因参数（utm_*、fbclid、gclid 等），零业务误伤。',
-      keepNote: '仅移除纯统计归因参数',
+      name: 'Ad tracking',
+      badge: 'All sites',
+      description: 'Common ad and attribution parameters such as utm_*, fbclid and gclid.',
+      keepNote: 'Only removes analytics attribution parameters',
       isGlobal: true,
       entries: [
         {
@@ -28,10 +28,10 @@
     },
     {
       id: 'google_search',
-      name: 'Google 搜索',
+      name: 'Google Search',
       badge: 'Google',
-      description: '清理 Google 搜索栏与页内跳转附带的遥测参数。',
-      keepNote: '保留 q、udm、tbm、start、tbs、hl、lr 等搜索与筛选参数',
+      description: 'Removes Google Search telemetry parameters.',
+      keepNote: 'Keeps q, udm, tbm, start, tbs, hl and lr search filters',
       entries: [
         {
           domains: [
@@ -52,9 +52,9 @@
     {
       id: 'youtube',
       name: 'YouTube',
-      badge: '视频',
-      description: '移除 YouTube 分享与推荐追踪参数。',
-      keepNote: '保留 v、list、index、t（时间戳）、search_query',
+      badge: 'Video',
+      description: 'Removes YouTube sharing and recommendation trackers.',
+      keepNote: 'Keeps v, list, index, t and search_query',
       entries: [
         {
           domains: ['youtube.com', 'youtu.be', 'music.youtube.com'],
@@ -65,10 +65,10 @@
     },
     {
       id: 'bilibili',
-      name: 'Bilibili (B站)',
-      badge: '视频',
-      description: '移除 B 站分享来源、设备指纹与埋点参数。',
-      keepNote: '保留 p（分P）、t（进度）、bvid、keyword、page、order',
+      name: 'Bilibili',
+      badge: 'Video',
+      description: 'Removes Bilibili sharing, fingerprinting and analytics parameters.',
+      keepNote: 'Keeps p, t, bvid, keyword, page and order',
       entries: [
         {
           domains: ['bilibili.com'],
@@ -85,9 +85,9 @@
     {
       id: 'twitter_x',
       name: 'X / Twitter',
-      badge: '社交',
-      description: '仅在推文详情页 (/status/) 移除分享追踪参数。',
-      keepNote: '不触碰搜索页与其他路由，防止误伤',
+      badge: 'Social',
+      description: 'Removes sharing trackers on tweet detail pages only (/status/).',
+      keepNote: 'Search and other routes are left untouched',
       entries: [
         {
           domains: ['x.com', 'twitter.com'],
@@ -99,9 +99,9 @@
     {
       id: 'amazon',
       name: 'Amazon',
-      badge: '电商',
-      description: '清理亚马逊商品页推荐位与广告归因参数。',
-      keepNote: '保留 th、psc 等规格与变体参数',
+      badge: 'Shopping',
+      description: 'Removes Amazon product recommendation and ad attribution parameters.',
+      keepNote: 'Keeps th, psc and variant parameters',
       entries: [
         {
           domains: [
@@ -121,10 +121,10 @@
     },
     {
       id: 'taobao_tmall',
-      name: '淘宝 / 天猫',
-      badge: '电商',
-      description: '清理阿里系 spm/scm 等埋点与推广参数。',
-      keepNote: '保留 id、skuId、q、page 等核心商品与规格参数',
+      name: 'Taobao / Tmall',
+      badge: 'Shopping',
+      description: 'Removes Taobao tracking and promotion parameters such as spm and scm.',
+      keepNote: 'Keeps id, skuId, q, page and product parameters',
       entries: [
         {
           domains: ['taobao.com', 'tmall.com'],
@@ -138,10 +138,10 @@
     },
     {
       id: 'jd',
-      name: '京东',
-      badge: '电商',
-      description: '清理京东分享、广告归因与实验分组参数。',
-      keepNote: '保留 keyword、page、sku 等正常参数',
+      name: 'JD',
+      badge: 'Shopping',
+      description: 'Removes JD sharing, ad attribution and experiment parameters.',
+      keepNote: 'Keeps keyword, page and sku',
       entries: [
         {
           domains: ['jd.com', 'jd.hk'],
@@ -155,10 +155,10 @@
     },
     {
       id: 'zhihu',
-      name: '知乎',
-      badge: '社区',
-      description: '清理知乎分享码与搜索来源追踪参数。',
-      keepNote: '保留 q、type、sort 等正常参数',
+      name: 'Zhihu',
+      badge: 'Community',
+      description: 'Removes Zhihu share codes and search source trackers.',
+      keepNote: 'Keeps q, type and sort',
       entries: [
         {
           domains: ['zhihu.com'],
@@ -172,10 +172,10 @@
     },
     {
       id: 'xiaohongshu',
-      name: '小红书',
-      badge: '社区',
-      description: '清理分享者标识与分享渠道参数。',
-      keepNote: '明确保留 xsec_token 与 xsec_source，确保笔记正常打开',
+      name: 'Xiaohongshu',
+      badge: 'Community',
+      description: 'Removes sharer IDs and sharing channel parameters.',
+      keepNote: 'Keeps xsec_token and xsec_source so notes open correctly',
       entries: [
         {
           domains: ['xiaohongshu.com'],
@@ -189,10 +189,10 @@
     },
     {
       id: 'bing_search',
-      name: 'Bing 搜索',
-      badge: '搜索',
-      description: '清理 Bing (/search?) 搜索页会话与建议框追踪参数。',
-      keepNote: '保留 q、first、filters、mkt 等搜索与筛选参数',
+      name: 'Bing Search',
+      badge: 'Search',
+      description: 'Removes Bing (/search?) session and suggestion trackers.',
+      keepNote: 'Keeps q, first, filters and mkt search filters',
       entries: [
         {
           domains: ['bing.com'],
@@ -206,10 +206,10 @@
     },
     {
       id: 'baidu_search',
-      name: '百度搜索',
-      badge: '搜索',
-      description: '清理百度 (/s?) 搜索页建议框与会话追踪参数。',
-      keepNote: '保留 wd、pn、rn 等搜索与翻页参数',
+      name: 'Baidu Search',
+      badge: 'Search',
+      description: 'Removes Baidu (/s?) suggestion and session trackers.',
+      keepNote: 'Keeps wd, pn, rn and pagination parameters',
       entries: [
         {
           domains: ['baidu.com'],
@@ -337,7 +337,7 @@
       : `custom-${Date.now()}-${idx}`;
     const name = typeof raw.name === 'string' && raw.name.trim()
       ? raw.name.trim()
-      : (domains.length > 0 ? domains.join(', ') : '自定义全局规则');
+      : (domains.length > 0 ? domains.join(', ') : 'Custom global rule');
 
     return {
       id,
@@ -360,7 +360,7 @@
     const clearUrls = Array.isArray(src.clearUrls) ? src.clearUrls.map(entry => {
       const domains = normalizeDomainList(entry?.domains, true);
       const params = normalizeParamList(entry?.params);
-      if (!domains.length || !params.length) throw new Error('ClearURLs 规则缺少域名或参数');
+      if (!domains.length || !params.length) throw new Error('ClearURLs rules need domains and parameters');
       return { domains, params };
     }) : [];
     const customRules = Array.isArray(src.customRules)
@@ -715,16 +715,16 @@
 
   function cleanUrl(rawUrl, rawConfig, { ignoreGlobalToggle = false } = {}) {
     if (typeof rawUrl !== 'string' || !rawUrl.trim()) {
-      return { ok: false, error: '无效链接' };
+      return { ok: false, error: 'Invalid URL' };
     }
     let urlObj;
     try {
       urlObj = new URL(rawUrl.trim());
     } catch (_) {
-      return { ok: false, error: '无法解析该 URL' };
+      return { ok: false, error: 'Unable to parse this URL' };
     }
     if (urlObj.protocol !== 'http:' && urlObj.protocol !== 'https:') {
-      return { ok: false, error: '仅支持 http / https 链接', unsupported: true };
+      return { ok: false, error: 'Only http/https URLs are supported', unsupported: true };
     }
 
     const config = normalizeConfig(rawConfig);
@@ -742,7 +742,7 @@
         if (!rule.enabled || !ruleMatchesUrl(rule, hostname, urlObj)) continue;
         for (const oid of rule.overridePresetIds || []) overriddenPresetIds.add(oid);
         for (const p of rule.params) {
-          if (!paramRuleMap.has(p)) paramRuleMap.set(p, `自定义: ${rule.name}`);
+          if (!paramRuleMap.has(p)) paramRuleMap.set(p, `Custom: ${rule.name}`);
         }
       }
 

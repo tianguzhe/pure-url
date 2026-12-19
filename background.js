@@ -31,7 +31,7 @@ async function loadConfig() {
     if (customRules.length !== raw.customRules.length ||
         whitelistDomains.length !== raw.whitelistDomains?.length) {
       await chrome.storage.local.set({ pureUrlLegacyBackup: raw });
-      console.warn('旧版配置包含无效域名，原配置已备份到 pureUrlLegacyBackup');
+      console.warn('Legacy config contained an invalid domain and was backed up to pureUrlLegacyBackup');
       return normalizeConfig({ ...raw, whitelistDomains, customRules });
     }
   }
@@ -48,8 +48,8 @@ async function syncBadge(config, activeRuleCount) {
   const badgeText = config.enabled ? '' : 'OFF';
   const badgeColor = config.enabled ? '#0f766e' : '#64748b';
   const title = config.enabled
-    ? `PureURL · 链接净化（已启用 · ${activeRuleCount} 条生效规则）`
-    : 'PureURL · 链接净化（已暂停）';
+    ? `PureURL · URL Cleaner (Enabled · ${activeRuleCount} active rules)`
+    : 'PureURL · URL Cleaner (Paused)';
 
   await chrome.action.setBadgeText({ text: badgeText });
   await chrome.action.setBadgeBackgroundColor({ color: badgeColor });
@@ -108,12 +108,12 @@ function updateConfig(mutator) {
       try {
         await replaceRules(next, previous);
       } catch (rollbackError) {
-        console.error('恢复网络规则失败', rollbackError);
-        throw new Error('配置写入和规则恢复失败，请重新加载扩展');
+        console.error('Failed to restore network rules', rollbackError);
+        throw new Error('Could not save configuration or restore rules. Reload the extension.');
       }
       throw error;
     }
-    await syncBadge(config, next.length).catch(error => console.warn('角标更新失败', error));
+    await syncBadge(config, next.length).catch(error => console.warn('Badge update failed', error));
     return { config, activeRuleCount: next.length };
   });
 }
@@ -126,11 +126,11 @@ function setupContextMenus() {
   chrome.contextMenus.removeAll(() => {
     ignoreLastError();
     chrome.contextMenus.create(
-      { id: MENU_COPY_LINK, title: '复制净化后的链接', contexts: ['link'] },
+      { id: MENU_COPY_LINK, title: 'Copy cleaned link', contexts: ['link'] },
       ignoreLastError
     );
     chrome.contextMenus.create(
-      { id: MENU_COPY_PAGE, title: '复制当前页净化链接', contexts: ['page'] },
+      { id: MENU_COPY_PAGE, title: 'Copy cleaned page URL', contexts: ['page'] },
       ignoreLastError
     );
   });
@@ -185,9 +185,9 @@ const copyAndToastInPage = (text, message) => {
       ta.select();
       const ok = document.execCommand('copy');
       ta.remove();
-      showToast(ok ? message : '复制失败，请手动复制', ok);
+      showToast(ok ? message : 'Copy failed. Please copy manually.', ok);
     } catch (_) {
-      showToast('复制失败，请手动复制', false);
+      showToast('Copy failed. Please copy manually.', false);
     }
   };
 
@@ -216,7 +216,7 @@ const MESSAGE_HANDLERS = {
   async saveConfig(request) {
     const res = await updateConfig(current => {
       if (request.baseConfig && JSON.stringify(current) !== JSON.stringify(normalizeConfig(request.baseConfig))) {
-        throw new Error('配置已在其他窗口修改，请重试');
+        throw new Error('Configuration changed in another window. Try again.');
       }
       return request.config;
     });
@@ -251,11 +251,11 @@ const MESSAGE_HANDLERS = {
 
   async toggleWhitelist(request) {
     const domain = normalizeDomain(request.domain);
-    if (!domain) return { status: 'error', error: '无效域名' };
+    if (!domain) return { status: 'error', error: 'Invalid domain' };
 
     const res = await updateConfig((cfg) => {
       if (cfg.whitelistDomains.some(parent => domain.endsWith('.' + parent))) {
-        throw new Error('请在设置页移除父域名白名单');
+        throw new Error('Remove the parent domain from the allowlist in Settings.');
       }
       const idx = cfg.whitelistDomains.indexOf(domain);
       if (idx >= 0) cfg.whitelistDomains.splice(idx, 1);
@@ -269,11 +269,11 @@ const MESSAGE_HANDLERS = {
     const hostname = normalizeDomain(request.hostname);
     const [param] = normalizeParamList([request.param]);
     if (!hostname || !param || param !== request.param) {
-      return { status: 'error', error: '无法快捷添加此参数或域名' };
+      return { status: 'error', error: 'Unable to add this parameter or domain' };
     }
 
     const res = await updateConfig((cfg) => {
-      // 弹窗只能修改本站独立规则，不能删除其他域名、特定路径或接管预设的配置。
+      // The popup only edits this site rule and cannot alter other scopes or presets.
       const existingIdx = cfg.customRules.findIndex(
         r => isQuickSiteRule(r, hostname) && r.params.includes(param)
       );
@@ -291,7 +291,7 @@ const MESSAGE_HANDLERS = {
       } else {
         cfg.customRules.unshift({
           id: `site-${hostname}-${Date.now()}`,
-          name: `${hostname} 站点规则`,
+          name: `${hostname} site rule`,
           enabled: true,
           domains: [hostname],
           pathFilter: '',
@@ -306,10 +306,10 @@ const MESSAGE_HANDLERS = {
   async cleanCurrentTab(request) {
     const tabId = Number(request.tabId);
     const rawUrl = String(request.url || '');
-    if (!Number.isFinite(tabId) || !rawUrl) return { status: 'error', error: '无效标签页' };
+    if (!Number.isFinite(tabId) || !rawUrl) return { status: 'error', error: 'Invalid tab' };
 
     const tab = await chrome.tabs.get(tabId);
-    if (tab.url !== rawUrl) return { status: 'error', error: '页面已跳转，请重试' };
+    if (tab.url !== rawUrl) return { status: 'error', error: 'The page changed. Try again.' };
     const config = await loadConfig();
     const result = cleanUrl(rawUrl, config, { ignoreGlobalToggle: true });
     if (result.ok && result.changed) {
@@ -337,8 +337,8 @@ if (chrome.contextMenus && chrome.contextMenus.onClicked) {
       const result = cleanUrl(rawUrl, config, { ignoreGlobalToggle: true });
       const textToCopy = result.ok ? result.cleanedUrl : rawUrl;
       const toastMsg = result.ok && result.changed
-        ? `PureURL：已复制（移除 ${result.removedParams.length} 个追踪参数）`
-        : 'PureURL：链接已干净，已复制';
+        ? `PureURL: copied after removing ${result.removedParams.length} tracking parameters`
+        : 'PureURL: clean URL copied';
 
       await chrome.scripting.executeScript({
         target: { tabId: tab.id },
@@ -369,7 +369,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       sendResponse(await handler(request));
     } catch (err) {
       console.error(`处理消息 ${request.action} 失败:`, err);
-      sendResponse({ status: 'error', error: err && err.message ? err.message : '操作失败' });
+      sendResponse({ status: 'error', error: err && err.message ? err.message : 'Action failed' });
     }
   })();
   return true;
@@ -382,7 +382,7 @@ function initialize() {
       chrome.alarms.create(SOURCE_ALARM, { periodInMinutes: 1440 });
     }
     await refreshSource('startup');
-  }).catch(error => console.error('初始化或更新失败', error));
+  }).catch(error => console.error('Initialization or update failed', error));
 }
 
 chrome.runtime.onInstalled.addListener(initialize);
@@ -423,9 +423,9 @@ async function fetchSourceFile(file) {
     credentials: 'omit', redirect: 'error', cache: 'no-store',
     signal: AbortSignal.timeout(15000)
   });
-  if (!response.ok) throw new Error('下载失败 HTTP ' + response.status);
+  if (!response.ok) throw new Error('Download failed HTTP ' + response.status);
   const data = await response.arrayBuffer();
-  if (data.byteLength > 2 * 1024 * 1024) throw new Error('规则文件超过 2 MB');
+  if (data.byteLength > 2 * 1024 * 1024) throw new Error('Rule file exceeds 2 MB');
   return data;
 }
 
@@ -436,7 +436,7 @@ async function downloadSource() {
   const decoder = new TextDecoder();
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', data));
   const hex = Array.from(digest, b => b.toString(16).padStart(2, '0')).join('');
-  if (hex !== decoder.decode(hash).trim().toLowerCase()) throw new Error('规则文件 SHA-256 校验失败');
+  if (hex !== decoder.decode(hash).trim().toLowerCase()) throw new Error('Rule file SHA-256 check failed');
   return ClearUrlsImport.convert(JSON.parse(decoder.decode(data))).rules;
 }
 
@@ -452,7 +452,7 @@ async function syncSource(trigger) {
       // 下载期间仍允许用户修改配置，停用自动更新或手动换源时放弃本次写入。
       if ((!manual && !current.autoUpdate) ||
           JSON.stringify(current.clearUrls) !== JSON.stringify(config.clearUrls)) {
-        throw new Error('规则设置已变化，本次更新取消');
+        throw new Error('Rule settings changed. Update cancelled');
       }
       if (JSON.stringify(current.clearUrls) === JSON.stringify(rules)) return null;
       current.clearUrls = rules;
@@ -476,5 +476,5 @@ function refreshSource(trigger) {
 }
 
 chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === SOURCE_ALARM) refreshSource('alarm').catch(error => console.warn('规则更新失败', error));
+  if (alarm.name === SOURCE_ALARM) refreshSource('alarm').catch(error => console.warn('规则Update failed', error));
 });
