@@ -1,5 +1,7 @@
 # PureURL · 链接净化
 
+[MIT License](LICENSE) · [Privacy Policy](PRIVACY.md) · [Security Policy](SECURITY.md)
+
 Chrome 106+ 链接净化扩展（Manifest V3）。支持内置规则、自定义站点规则和 ClearURLs 规则自动更新。
 
 ## 功能特性
@@ -40,3 +42,7 @@ Chrome 106+ 链接净化扩展（Manifest V3）。支持内置规则、自定义
 ## 回归测试
 
 在 Node.js 20+ 下运行 `node --test tests/*.test.js`。测试使用模拟的 Chrome API 和规则响应，不访问网络。
+
+## 开源与 Edge 上架
+
+本项目以 MIT 许可证开源。Edge Add-ons 提交所需的权限说明、隐私披露和打包步骤见 [EDGE_STORE_CHECKLIST.md](EDGE_STORE_CHECKLIST.md)。运行 `./scripts/package-edge.sh` 可生成上传 ZIP。
